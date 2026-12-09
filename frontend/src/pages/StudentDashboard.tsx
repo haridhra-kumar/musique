@@ -6,6 +6,7 @@ import { assignmentsApi, authApi, orgApi, userApi } from "../lib/api";
 import { useAuthStore } from "../stores/auth";
 import SetupChecklist from "../components/SetupChecklist";
 import StatusBadge from "../components/StatusBadge";
+import StudentLatestAssessmentCard from "../components/StudentLatestAssessmentCard";
 import type { StudentDashboardData } from "../types/education";
 
 interface HistoryItem {
@@ -40,7 +41,7 @@ export default function StudentDashboard() {
   const [joinCode, setJoinCode] = useState("");
   const [joinError, setJoinError] = useState("");
 
-  const { data: dash } = useQuery<StudentDashboardData>({
+  const { data: dash, isLoading: dashLoading } = useQuery<StudentDashboardData>({
     queryKey: ["student-dashboard"],
     queryFn: async () => (await assignmentsApi.studentDashboard()).data,
   });
@@ -137,20 +138,20 @@ export default function StudentDashboard() {
           tabIndex={0}
           onClick={() => navigate("/assignments")}
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); navigate("/assignments"); } }}
-          className="metric cursor-pointer hover:border-[#B87979] transition-colors"
-          style={(dash?.pending_submissions_count ?? 0) > 0 ? { borderColor: "#B87979", background: "rgba(184,121,121,0.12)" } : undefined}
+          className="metric cursor-pointer hover:border-[#D9541E] transition-colors"
+          style={(dash?.pending_submissions_count ?? 0) > 0 ? { borderColor: "#D9541E", background: "rgba(217, 84, 30, 0.12)" } : undefined}
         >
           <p className="metric-label">To practise</p>
-          <p className="metric-val" style={{ color: (dash?.pending_submissions_count ?? 0) > 0 ? "#DFACAC" : "#EAE0C8" }}>
+          <p className="metric-val" style={{ color: (dash?.pending_submissions_count ?? 0) > 0 ? "#B23A0E" : "#141414" }}>
             {dash?.pending_submissions_count ?? 0}
           </p>
-          <p className="text-[11px]" style={{ color: (dash?.pending_submissions_count ?? 0) > 0 ? "#DFACAC" : "#9BAA9A" }}>
+          <p className="text-[11px]" style={{ color: (dash?.pending_submissions_count ?? 0) > 0 ? "#B23A0E" : "#3F7D52" }}>
             Pending assignments
           </p>
         </div>
-        <div className="metric" style={{ borderColor: "rgba(155,170,154,0.32)" }}>
+        <div className="metric" style={{ borderColor: "rgba(63, 125, 82, 0.32)" }}>
           <p className="metric-label">Completed</p>
-          <p className="metric-val" style={{ color: "#9BAA9A" }}>{dash?.completed_assignments_count ?? 0}</p>
+          <p className="metric-val" style={{ color: "#3F7D52" }}>{dash?.completed_assignments_count ?? 0}</p>
           <p className="text-[11px] text-text-faint">of {dash?.assigned_tasks_count ?? 0} assigned</p>
         </div>
         <div className="metric">
@@ -160,7 +161,7 @@ export default function StudentDashboard() {
         </div>
         <div className="metric">
           <p className="metric-label">Personal best</p>
-          <p className="metric-val" style={{ color: bestScore != null ? "#9BAA9A" : "#EAE0C8" }}>
+          <p className="metric-val" style={{ color: bestScore != null ? "#3F7D52" : "#141414" }}>
             {bestScore != null ? `${Math.round(bestScore)}%` : "--"}
           </p>
           <p className="text-[11px] text-text-faint">{scored.length} total recordings</p>
@@ -168,7 +169,7 @@ export default function StudentDashboard() {
       </motion.div>
 
       {/* Join a music class banner when student has no classes yet */}
-      {!hasJoinedClass && (
+      {!dashLoading && dash && !hasJoinedClass && (
         <motion.div variants={fadeIn} className="card mb-6">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
@@ -200,6 +201,11 @@ export default function StudentDashboard() {
           {joinError && <p className="text-[12px] text-error mt-2">{joinError}</p>}
         </motion.div>
       )}
+
+      {/* Automated Musique Assessment */}
+      <motion.div variants={fadeIn}>
+        <StudentLatestAssessmentCard assessment={dash?.latest_assessment} loading={dashLoading} />
+      </motion.div>
 
       {/* Practice Assignments + Recent Teacher Feedback */}
       <div className="grid lg:grid-cols-2 gap-4 mb-6">

@@ -82,6 +82,8 @@ export const analyzeApi = {
   },
   status: (jobId: string) => api.get(`/analyze/${jobId}/status`),
   result: (jobId: string) => api.get(`/analyze/${jobId}/result`),
+  regenerateAi: (jobId: string, force = false) =>
+    api.post(`/analyze/${jobId}/ai-assessment/regenerate`, null, { params: { force } }),
 };
 
 // User
@@ -215,6 +217,8 @@ export const submissionsApi = {
   ) => api.patch(`/submissions/${submissionId}/comments/${commentId}`, data),
   deleteComment: (submissionId: string, commentId: string) =>
     api.delete(`/submissions/${submissionId}/comments/${commentId}`),
+  regenerateAi: (submissionId: string, force = false) =>
+    api.post(`/submissions/${submissionId}/ai-assessment/regenerate`, null, { params: { force } }),
 };
 
 export default api;

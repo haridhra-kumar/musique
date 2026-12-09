@@ -14,6 +14,7 @@ import librosa
 import numpy as np
 
 from . import config as cfg
+from .assessment_context import compute_comparison_validity
 from .scoring import overall_score
 
 
@@ -353,7 +354,7 @@ def compare_to_reference(reference_result: dict, student_result: dict) -> dict:
         segments=segments,
     )
 
-    return {
+    comparison = {
         "overall_comparison_score": comp_overall,
         "pitch_accuracy": pitch_accuracy,
         "rhythm_accuracy": rhythm_accuracy,
@@ -378,3 +379,7 @@ def compare_to_reference(reference_result: dict, student_result: dict) -> dict:
         "difference_segments": segments,
         "areas_for_improvement": areas,
     }
+    comparison["validity"] = compute_comparison_validity(
+        reference_result, student_result, comparison
+    )
+    return comparison

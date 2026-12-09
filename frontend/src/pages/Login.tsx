@@ -37,13 +37,14 @@ export default function Login() {
   return (
     <div className="min-h-screen flex flex-col bg-bg-primary">
       {/* Topbar */}
-      <header className="h-14 bg-[#171D25] border-b border-border px-6 md:px-8 flex items-center justify-between shrink-0">
-        <span className="logo-serif text-lg">
+      <header className="h-14 bg-[#FFFDF7] border-b border-border px-6 md:px-8 flex items-center justify-between shrink-0">
+        <Link to="/" className="logo-serif text-lg flex items-center gap-2">
+          <span className="diamond" aria-hidden="true" />
           musique<span>.</span>
-        </span>
+        </Link>
         <Link
           to="/register"
-          className="text-[13px] text-text-dim hover:text-[#9BAA9A] transition-colors"
+          className="text-[13px] text-text-dim hover:text-[#3F7D52] transition-colors font-medium"
         >
           Create account
         </Link>
@@ -67,21 +68,21 @@ export default function Login() {
           >
             <polyline
               fill="none"
-              stroke="#B87979"
+              stroke="#D9541E"
               strokeWidth="1.4"
               strokeDasharray="4 3"
               points="0,20 25,12 50,22 75,10 100,24 125,15 150,20 175,8 200,26 225,16 250,20 275,11 300,25 325,16 350,22 380,14"
             />
             <polyline
               fill="none"
-              stroke="#9BAA9A"
+              stroke="#3F7D52"
               strokeWidth="1.8"
               points="0,22 25,14 50,24 75,12 100,26 125,17 150,23 175,10 200,28 225,18 250,22 275,13 300,27 325,18 350,24 380,16"
             />
           </svg>
 
           <div className="mb-7">
-            <h1 className="page-title !text-[22px]">Welcome back</h1>
+            <h1 className="page-title !text-[24px]">Welcome back</h1>
             <p className="page-sub">Sign in to keep training your voice.</p>
           </div>
 
@@ -89,10 +90,10 @@ export default function Login() {
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              className="mb-4 px-3 py-2.5 rounded-md text-[13px] text-[#DFACAC]"
+              className="mb-4 px-3.5 py-2.5 rounded-2xl text-[13px] text-[#B23A0E]"
               style={{
-                background: "rgba(184,121,121,0.18)",
-                border: "1px solid #B87979",
+                background: "rgba(217, 84, 30, 0.16)",
+                border: "1px solid #D9541E",
               }}
             >
               {error}

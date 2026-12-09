@@ -1,7 +1,7 @@
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { useAuthStore } from "../stores/auth";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode, type ReactElement } from "react";
 import { authApi, userApi } from "../lib/api";
 import type { UserRole } from "../types/education";
 
@@ -41,7 +41,7 @@ const ROLE_LABEL: Record<UserRole, string> = {
   org_admin: "Org Admin",
 };
 
-const icons: Record<string, JSX.Element> = {
+const icons: Record<string, ReactElement> = {
   home: (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
       <rect x="3" y="3" width="7" height="7" rx="1.5" />
@@ -123,7 +123,7 @@ function timeAgo(iso: string): string {
   return d.toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
-export default function Layout() {
+export default function Layout({ children }: { children?: ReactNode } = {}) {
   const { user, setUser, logout } = useAuthStore();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -189,7 +189,7 @@ export default function Layout() {
                 {item.label}
               </span>
               {badge > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-[#B87979] text-[#171D25] tabular-nums">
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-[#D9541E] text-[#FFFDF7] tabular-nums">
                   {badge}
                 </span>
               )}
@@ -200,15 +200,15 @@ export default function Layout() {
 
       {user?.organisation_name && (
         <div className="px-4 mb-6">
-          <div className="rounded-md border border-[#D4C8AF] bg-[#F3EBDD] px-3 py-2.5">
-            <p className="text-[10px] uppercase tracking-wider text-[#697583] font-semibold">Music Studio</p>
-            <p className="text-[12px] text-[#202833] font-medium truncate mt-0.5">{user.organisation_name}</p>
+          <div className="rounded-2xl border border-[#141414] bg-[#F4EE9C] px-3 py-2.5">
+            <p className="text-[10px] uppercase tracking-wider text-[#8A8476] font-semibold">Music Studio</p>
+            <p className="text-[12px] text-[#141414] font-medium truncate mt-0.5">{user.organisation_name}</p>
           </div>
         </div>
       )}
 
       {role === "student" && lastSession && (
-        <div className="mt-auto px-4 pt-6 border-t border-[#D4C8AF]">
+        <div className="mt-auto px-4 pt-5 border-t border-[#141414]/15">
           <p className="nav-label mb-3">Last practice</p>
           <div
             role="button"
@@ -224,20 +224,20 @@ export default function Layout() {
                 navigate(`/results/${lastSession.id}`);
               }
             }}
-            className="px-3 py-2 cursor-pointer group rounded-md bg-[#F3EBDD]/70 hover:bg-[#F3EBDD] transition-colors"
+            className="px-3 py-2.5 cursor-pointer group rounded-2xl border border-[#141414]/20 bg-[#F3EDE1] hover:border-[#141414] transition-colors"
           >
-            <p className="text-[12px] text-[#202833] font-medium group-hover:text-[#171D25] transition-colors mb-1 truncate">
+            <p className="text-[12px] text-[#141414] font-medium group-hover:text-[#D9541E] transition-colors mb-1 truncate">
               {lastSession.file_name}
             </p>
-            <p className="text-[11px] text-[#697583] mb-2.5">{timeAgo(lastSession.created_at)}</p>
+            <p className="text-[11px] text-[#8A8476] mb-2.5">{timeAgo(lastSession.created_at)}</p>
             <div className="flex items-center gap-2">
-              <div className="flex-1 h-1.5 bg-[#D4C8AF] rounded-sm overflow-hidden">
+              <div className="flex-1 h-1.5 bg-[#E0D6C2] rounded-sm overflow-hidden">
                 <div
-                  className="h-full bg-[#9BAA9A] rounded-sm"
+                  className="h-full bg-[#3F7D52] rounded-sm"
                   style={{ width: `${Math.round(lastSession.overall_score ?? 0)}%` }}
                 />
               </div>
-              <span className="text-[12px] text-[#202833] font-semibold">
+              <span className="text-[12px] text-[#141414] font-semibold">
                 {Math.round(lastSession.overall_score ?? 0)}%
               </span>
             </div>
@@ -250,57 +250,60 @@ export default function Layout() {
   return (
     <div className="min-h-screen bg-bg-primary">
       {/* Topbar */}
-      <header className="h-14 bg-[#171D25] border-b border-border px-4 md:px-8 flex items-center justify-between sticky top-0 z-40">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
-            aria-expanded={mobileOpen}
-            onClick={() => setMobileOpen(!mobileOpen)}
-            className="lg:hidden p-1.5 text-text-dim hover:text-text-primary transition-colors cursor-pointer"
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
-              {mobileOpen ? (
-                <path d="M18 6L6 18M6 6l12 12" />
-              ) : (
-                <>
-                  <line x1="3" y1="7" x2="21" y2="7" />
-                  <line x1="3" y1="12" x2="21" y2="12" />
-                  <line x1="3" y1="17" x2="21" y2="17" />
-                </>
-              )}
-            </svg>
-          </button>
-          <NavLink to="/" className="logo-serif text-lg">
-            musique<span>.</span>
-          </NavLink>
-          {user?.organisation_name && (
-            <span className="hidden md:inline-block ml-2 text-[10px] font-medium px-2.5 py-0.5 rounded-full bg-[#9BAA9A]/15 text-[#9BAA9A] border border-[#9BAA9A]/35">
-              {user.organisation_name}
+      <div className="sticky top-0 z-40 px-3 md:px-6 pt-3 bg-bg-primary/85 backdrop-blur-md">
+        <header className="h-14 bg-[#FFFDF7] border border-[#141414] rounded-full px-4 md:px-6 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
+              aria-expanded={mobileOpen}
+              onClick={() => setMobileOpen(!mobileOpen)}
+              className="lg:hidden p-1.5 text-text-dim hover:text-text-primary transition-colors cursor-pointer"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+                {mobileOpen ? (
+                  <path d="M18 6L6 18M6 6l12 12" />
+                ) : (
+                  <>
+                    <line x1="3" y1="7" x2="21" y2="7" />
+                    <line x1="3" y1="12" x2="21" y2="12" />
+                    <line x1="3" y1="17" x2="21" y2="17" />
+                  </>
+                )}
+              </svg>
+            </button>
+            <NavLink to="/" className="logo-serif text-xl flex items-center gap-2">
+              <span className="diamond" aria-hidden="true" />
+              musique<span>.</span>
+            </NavLink>
+            {user?.organisation_name && (
+              <span className="hidden md:inline-block ml-2 text-[10px] font-medium px-2.5 py-0.5 rounded-full bg-[#3F7D52]/15 text-[#3F7D52] border border-[#3F7D52]/35">
+                {user.organisation_name}
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2.5">
+            <span className="hidden sm:inline-block text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#F4EE9C] text-[#141414] border border-border">
+              {ROLE_LABEL[role]}
             </span>
-          )}
-        </div>
-        <div className="flex items-center gap-2.5">
-          <span className="hidden sm:inline-block text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-[#F3EBDD]/10 text-[#F3EBDD] border border-border">
-            {ROLE_LABEL[role]}
-          </span>
-          <span className="hidden sm:block text-[13px] text-[#EAE0C8]">{user?.name || "User"}</span>
-          <div className="avatar-pill" aria-hidden="true">{user?.name?.charAt(0).toUpperCase() || "U"}</div>
-          <button
-            type="button"
-            onClick={handleLogout}
-            aria-label="Sign out"
-            title="Sign out"
-            className="ml-1 p-1.5 text-[#697583] hover:text-[#B87979] transition-colors cursor-pointer"
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-              <polyline points="16 17 21 12 16 7" />
-              <line x1="21" y1="12" x2="9" y2="12" />
-            </svg>
-          </button>
-        </div>
-      </header>
+            <span className="hidden sm:block text-[13px] text-[#141414]">{user?.name || "User"}</span>
+            <div className="avatar-pill" aria-hidden="true">{user?.name?.charAt(0).toUpperCase() || "U"}</div>
+            <button
+              type="button"
+              onClick={handleLogout}
+              aria-label="Sign out"
+              title="Sign out"
+              className="ml-1 p-1.5 text-[#8A8476] hover:text-[#D9541E] transition-colors cursor-pointer"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <polyline points="16 17 21 12 16 7" />
+                <line x1="21" y1="12" x2="9" y2="12" />
+              </svg>
+            </button>
+          </div>
+        </header>
+      </div>
 
       {/* Mobile nav dropdown */}
       <AnimatePresence>
@@ -309,7 +312,7 @@ export default function Layout() {
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: "auto" }}
             exit={{ opacity: 0, height: 0 }}
-            className="lg:hidden border-b border-[#D4C8AF] bg-bg-sidebar overflow-hidden sticky top-14 z-30"
+            className="lg:hidden mx-3 mt-2 rounded-3xl border border-[#141414] bg-bg-sidebar overflow-hidden sticky top-20 z-30"
           >
             <nav className="py-4 flex flex-col">{sidebarNav(() => setMobileOpen(false))}</nav>
           </motion.div>
@@ -317,15 +320,15 @@ export default function Layout() {
       </AnimatePresence>
 
       {/* Sidebar + content */}
-      <div className="grid grid-cols-1 lg:grid-cols-[220px_1fr] min-h-[calc(100vh-56px)]">
-        <aside className="hidden lg:flex flex-col border-r border-[#D4C8AF] bg-bg-sidebar py-6 pb-8">
+      <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-0 lg:gap-2 px-0 lg:px-6 pt-4 min-h-[calc(100vh-72px)]">
+        <aside className="hidden lg:flex flex-col self-start sticky top-24 h-[calc(100vh-7rem)] rounded-[28px] border border-[#141414] bg-bg-sidebar py-6 pb-6">
           {sidebarNav()}
         </aside>
 
         <main className="min-w-0 overflow-x-hidden">
-          <div className="max-w-[1080px] mx-auto px-5 py-6 md:px-10 md:py-9">
+          <div className="max-w-[1120px] mx-auto px-5 py-6 md:px-8 md:py-6">
             <AnimatePresence mode="wait">
-              <Outlet />
+              {children ?? <Outlet />}
             </AnimatePresence>
           </div>
         </main>

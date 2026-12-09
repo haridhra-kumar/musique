@@ -8,6 +8,7 @@ os.environ["DATABASE_URL"] = "sqlite+aiosqlite:///./test.db"
 os.environ["JWT_SECRET"] = "test-secret"
 os.environ["STORAGE_BACKEND"] = "local"
 os.environ["UPLOAD_DIR"] = "test_uploads"
+os.environ.setdefault("LLM_ENABLED", "false")
 
 from app.database import Base, get_db
 from app.main import app

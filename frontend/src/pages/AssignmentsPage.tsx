@@ -61,10 +61,10 @@ export default function AssignmentsPage() {
             key={f.id}
             type="button"
             onClick={() => setStatusFilter(f.id)}
-            className={`px-3 py-1.5 rounded-md text-[12px] border transition-colors cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-full text-[12px] font-medium border transition-colors cursor-pointer ${
               statusFilter === f.id
                 ? "bg-accent-bg border-accent text-accent"
-                : "bg-bg-card border-border text-text-dim hover:text-text-secondary"
+                : "bg-[#FFFDF7] border-border-soft text-text-dim hover:text-text-secondary"
             }`}
           >
             {f.label}

@@ -119,7 +119,7 @@ export default function OrgMembersPage({ mode }: OrgMembersPageProps) {
           <span className="text-[11px] text-text-faint">{members.length} total</span>
         </div>
         {isLoading ? (
-          <div className="h-24 animate-pulse bg-bg-input rounded" />
+          <div className="h-24 animate-pulse bg-[#F3EDE1] rounded-2xl" />
         ) : members.length === 0 ? (
           <p className="text-[13px] text-text-dim py-6 text-center">No active {mode} yet.</p>
         ) : (

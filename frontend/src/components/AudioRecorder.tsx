@@ -135,9 +135,9 @@ export default function AudioRecorder({ onRecordingComplete }: AudioRecorderProp
           className="h-badge"
           style={
             state === "recording"
-              ? { background: "rgba(184,121,121,0.22)", color: "#DFACAC", borderColor: "#B87979" }
+              ? { background: "rgba(217, 84, 30,0.22)", color: "#B23A0E", borderColor: "#D9541E" }
               : state === "recorded"
-              ? { background: "rgba(155,170,154,0.2)", color: "#9BAA9A", borderColor: "rgba(155,170,154,0.45)" }
+              ? { background: "rgba(63, 125, 82,0.2)", color: "#3F7D52", borderColor: "rgba(63, 125, 82,0.45)" }
               : undefined
           }
         >
@@ -153,9 +153,9 @@ export default function AudioRecorder({ onRecordingComplete }: AudioRecorderProp
             type="button"
             aria-label="Start recording"
             onClick={startRecording}
-            className="mx-auto flex items-center justify-center w-16 h-16 rounded-full transition-colors cursor-pointer bg-[#EAE0C8] hover:bg-[#F3EBDD]"
+            className="mx-auto flex items-center justify-center w-16 h-16 rounded-full transition-colors cursor-pointer bg-[#141414] hover:bg-[#2A2A2A]"
           >
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#171D25" strokeWidth="2">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFDF7" strokeWidth="2">
               <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
               <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
               <line x1="12" y1="19" x2="12" y2="23" />
@@ -173,11 +173,11 @@ export default function AudioRecorder({ onRecordingComplete }: AudioRecorderProp
             aria-label="Stop recording"
             onClick={stopRecording}
             className="mx-auto flex items-center justify-center w-16 h-16 rounded-full cursor-pointer"
-            style={{ background: "#B87979" }}
+            style={{ background: "#D9541E" }}
             animate={{ scale: [1, 1.06, 1] }}
             transition={{ duration: 1.2, repeat: Infinity }}
           >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="#F3EBDD">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="#FFFDF7">
               <rect x="6" y="6" width="12" height="12" rx="2" />
             </svg>
           </motion.button>

@@ -7,10 +7,10 @@ interface ScoreGaugeProps {
 }
 
 function getScoreColor(score: number): { start: string; end: string; text: string } {
-  if (score >= 80) return { start: "#9BAA9A", end: "#B8C7B7", text: "#9BAA9A" };
-  if (score >= 60) return { start: "#EAE0C8", end: "#F3EBDD", text: "#EAE0C8" };
-  if (score >= 40) return { start: "#697583", end: "#9AA6B3", text: "#F3EBDD" };
-  return { start: "#B87979", end: "#D19494", text: "#D49B9B" };
+  if (score >= 80) return { start: "#3F7D52", end: "#6FA07D", text: "#3F7D52" };
+  if (score >= 60) return { start: "#141414", end: "#2A2A2A", text: "#141414" };
+  if (score >= 40) return { start: "#8A8476", end: "#5A574F", text: "#2A2A2A" };
+  return { start: "#D9541E", end: "#E8804F", text: "#C2410C" };
 }
 
 function getScoreLabel(score: number): string {
@@ -40,15 +40,15 @@ export default function ScoreGauge({ score, label, size = 130 }: ScoreGaugeProps
               <stop offset="100%" stopColor={colors.end} />
             </linearGradient>
           </defs>
-          <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="#202833" strokeWidth={strokeWidth} />
+          <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="#F3EDE1" strokeWidth={strokeWidth} />
           <motion.circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke={`url(#${gradientId})`}
             strokeWidth={strokeWidth} strokeLinecap="round" strokeDasharray={circumference}
             initial={{ strokeDashoffset: circumference }} animate={{ strokeDashoffset: circumference - progress }}
-            transition={{ duration: 1.5, ease: "easeOut", delay: 0.2 }} />
+            transition={{ duration: 0.9, ease: "easeOut", delay: 0.1 }} />
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center">
           <motion.span className="text-[22px] font-semibold" style={{ color: colors.text }}
-            initial={{ opacity: 0, scale: 0.5 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.5, delay: 0.8 }}>
+            initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.3, delay: 0.15 }}>
             {Math.round(score)}
           </motion.span>
           <span className="text-[10px] text-text-faint">{getScoreLabel(score)}</span>

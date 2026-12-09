@@ -100,12 +100,12 @@ export default function ClassesPage() {
       </div>
 
       {feedbackMsg && (
-        <div className="mb-4 px-3.5 py-2.5 rounded-md border border-border bg-accent-bg text-[12px] text-accent">
+        <div className="mb-4 px-4 py-3 rounded-2xl border border-border-soft bg-accent-bg text-[12px] text-accent">
           {feedbackMsg}
         </div>
       )}
       {error && (
-        <div className="mb-4 px-3.5 py-2.5 rounded-md border border-[#B87979] bg-[#B87979]/15 text-[12px] text-error">
+        <div className="mb-4 px-4 py-3 rounded-2xl border border-[#D9541E] bg-[#D9541E]/15 text-[12px] text-error">
           {error}
         </div>
       )}

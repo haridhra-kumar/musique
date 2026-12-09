@@ -354,7 +354,7 @@ export default function AssignmentDetailPage() {
                       <p className="text-[11px] text-text-faint">MP3, WAV, M4A, WEBM, FLAC, OGG</p>
                     </div>
                     {selectedFile && (
-                      <div className="p-3.5 rounded-md border border-border bg-bg-input space-y-2.5">
+                      <div className="p-3.5 rounded-2xl border border-border-soft bg-[#F3EDE1] space-y-2.5">
                         <div className="flex items-center justify-between gap-2">
                           <p className="text-[12px] text-text-secondary truncate">
                             Preview before submitting: <span className="text-text-primary font-medium">{selectedFile.name}</span>
@@ -505,8 +505,8 @@ export default function AssignmentDetailPage() {
               <div className="bar-fill" style={{ width: `${progressPct}%` }} />
             </div>
             <div className="flex flex-wrap gap-4 mt-3 text-[12px]">
-              <span className="text-[#DFACAC]">{assignment.pending_review_count} waiting for feedback</span>
-              <span className="text-[#9BAA9A]">{assignment.reviewed_count} reviewed</span>
+              <span className="text-[#B23A0E]">{assignment.pending_review_count} waiting for feedback</span>
+              <span className="text-[#3F7D52]">{assignment.reviewed_count} reviewed</span>
             </div>
           </div>
 
@@ -524,10 +524,10 @@ export default function AssignmentDetailPage() {
                     key={tab.id}
                     type="button"
                     onClick={() => setSubFilter(tab.id)}
-                    className={`px-2.5 py-1 rounded text-[11px] border cursor-pointer ${
+                    className={`px-3 py-1 rounded-full text-[11px] font-medium border cursor-pointer transition-colors ${
                       subFilter === tab.id
                         ? "bg-accent-bg border-accent text-accent"
-                        : "bg-bg-input border-border text-text-dim hover:text-text-secondary"
+                        : "bg-[#FBF8F1] border-border-soft text-text-dim hover:text-text-secondary"
                     }`}
                   >
                     {tab.label}
@@ -544,7 +544,7 @@ export default function AssignmentDetailPage() {
               <div className="space-y-5">
                 {awaitingFeedback.length > 0 && (
                   <div>
-                    <p className="text-[11px] uppercase tracking-wider text-[#DFACAC] mb-2">
+                    <p className="text-[11px] uppercase tracking-wider text-[#B23A0E] mb-2">
                       Waiting for your feedback ({awaitingFeedback.length})
                     </p>
                     {awaitingFeedback.map(renderSubmissionRow)}
@@ -560,7 +560,7 @@ export default function AssignmentDetailPage() {
                 )}
                 {reviewedSubs.length > 0 && (
                   <div>
-                    <p className="text-[11px] uppercase tracking-wider text-[#9BAA9A] mb-2">
+                    <p className="text-[11px] uppercase tracking-wider text-[#3F7D52] mb-2">
                       Feedback shared ({reviewedSubs.length})
                     </p>
                     {reviewedSubs.map(renderSubmissionRow)}

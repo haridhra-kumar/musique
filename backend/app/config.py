@@ -42,9 +42,25 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173,http://localhost:5174,http://localhost:3000"
     cors_origin_regex: str = r"^https://.*\.vercel\.app$"
 
+    # AI Assessment LLM Integration (server-side only, with automatic failover)
+    llm_enabled: bool = True
+    llm_provider_order: str = "gemini,groq"
+    llm_timeout_seconds: float = 20.0
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-3.5-flash-lite"
+    groq_api_key: str = ""
+    groq_model: str = "openai/gpt-oss-120b"
+    openai_api_key: str = ""
+    openai_model: str = "gpt-4o-mini"
+    openai_base_url: str = "https://api.openai.com/v1"
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def llm_providers(self) -> list[str]:
+        return [p.strip().lower() for p in self.llm_provider_order.split(",") if p.strip()]
 
     @property
     def is_s3_storage(self) -> bool:

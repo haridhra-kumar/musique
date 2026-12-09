@@ -84,6 +84,19 @@ def _serialize_ref_track(track: ReferenceTrack) -> ReferenceTrackOut:
 def _serialize_submission_summary(sub: Submission) -> SubmissionSummaryOut:
     due = _ensure_aware(sub.assignment.due_date) if sub.assignment else None
     is_overdue = bool(due and _ensure_aware(sub.submitted_at) and _ensure_aware(sub.submitted_at) > due)
+    ai_rec = sub.ai_assessment
+    ai_status = ai_rec.status if ai_rec else ("unavailable" if sub.status in ("analyzed", "reviewed") else None)
+    ai_headline = None
+    ai_attention = False
+    if ai_rec and ai_rec.status == "completed" and isinstance(ai_rec.payload_json, dict):
+        pe = ai_rec.payload_json.get("performance_explanation") or {}
+        ti = ai_rec.payload_json.get("teacher_insights") or {}
+        ai_headline = pe.get("overall_summary")
+        ai_attention = bool(ti.get("attention_needed", False))
+    low_det = any(
+        s is not None and s < 65
+        for s in (sub.overall_comparison_score, sub.pitch_accuracy_score, sub.rhythm_accuracy_score)
+    )
     return SubmissionSummaryOut(
         id=sub.id,
         assignment_id=sub.assignment_id,
@@ -109,6 +122,9 @@ def _serialize_submission_summary(sub: Submission) -> SubmissionSummaryOut:
         overall_personal_score=sub.analysis.overall_score if sub.analysis else None,
         teacher_overall_feedback=sub.teacher_overall_feedback,
         comments_count=len(sub.comments or []),
+        ai_assessment_status=ai_status,
+        ai_summary_headline=ai_headline,
+        needs_attention=bool(ai_attention or low_det),
         due_date=sub.assignment.due_date if sub.assignment else None,
         is_overdue=is_overdue,
         submitted_at=sub.submitted_at,
@@ -344,6 +360,8 @@ async def get_teacher_dashboard(
         for a in with_due[:5]
     ]
 
+    from ..services.assessment_builder import build_teacher_assessment_cards
+
     return TeacherDashboardOut(
         assigned_classes_count=len(classes),
         total_students_count=total_students,
@@ -352,6 +370,7 @@ async def get_teacher_dashboard(
         recently_reviewed=[_serialize_submission_summary(s) for s in reviewed_subs[:5]],
         upcoming_deadlines=upcoming_summaries,
         assigned_classes=[await _serialize_class(db, c) for c in classes],
+        automated_assessments=build_teacher_assessment_cards(subs),
     )
 
 
@@ -360,6 +379,9 @@ async def get_student_dashboard(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    from ..services.assessment_builder import build_student_latest_assessment
+
+    latest_assessment = await build_student_latest_assessment(db, user.id)
     mem = await get_user_org_membership(db, user.id)
     if not mem:
         return StudentDashboardOut(
@@ -369,6 +391,7 @@ async def get_student_dashboard(
             upcoming_tasks=[],
             recent_feedback=[],
             classes_count=0,
+            latest_assessment=latest_assessment,
         )
 
     enrolled_class_ids = (
@@ -412,6 +435,7 @@ async def get_student_dashboard(
             upcoming_tasks=[],
             recent_feedback=[],
             classes_count=0,
+            latest_assessment=latest_assessment,
         )
 
     assignments = (
@@ -442,6 +466,7 @@ async def get_student_dashboard(
         upcoming_tasks=upcoming,
         recent_feedback=[_serialize_submission_summary(s) for s in recent_subs],
         classes_count=len(enrolled_class_ids),
+        latest_assessment=latest_assessment,
     )
 
 

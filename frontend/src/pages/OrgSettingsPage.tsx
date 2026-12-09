@@ -99,8 +99,8 @@ export default function OrgSettingsPage() {
               <p className="card-title !mb-1">Organisation Join Code</p>
               <p className="text-[12px] text-text-dim">Students can use this code to join your organisation.</p>
             </div>
-            <div className="flex items-center gap-3">
-              <span className="font-mono text-[15px] text-accent px-3 py-1.5 rounded bg-bg-input border border-border">
+            <div className="flex items-center gap-3 flex-wrap">
+              <span className="font-mono text-[15px] font-semibold text-accent px-4 py-1.5 rounded-full bg-[#F3EDE1] border border-border-soft">
                 {org.join_code}
               </span>
               <button

@@ -1,3 +1,9 @@
+import type {
+  AIAssessmentData,
+  AttemptDelta,
+  MeasurementValidity,
+} from "./analysis";
+
 export type UserRole = "student" | "teacher" | "org_admin";
 
 export interface Organisation {
@@ -155,6 +161,9 @@ export interface SubmissionSummary {
   overall_personal_score?: number | null;
   teacher_overall_feedback?: string | null;
   comments_count: number;
+  ai_assessment_status?: string | null;
+  ai_summary_headline?: string | null;
+  needs_attention?: boolean;
   due_date?: string | null;
   is_overdue: boolean;
   submitted_at: string;
@@ -205,6 +214,7 @@ export interface ComparisonData {
   student_pitch_data: { time: number; freq: number; confidence: number; note: string }[];
   difference_segments: DifferenceSegment[];
   areas_for_improvement: string[];
+  validity?: MeasurementValidity | null;
 }
 
 export interface SubmissionDetail extends SubmissionSummary {
@@ -241,7 +251,88 @@ export interface SubmissionDetail extends SubmissionSummary {
     waveform_data?: { time: number; amp: number }[];
     rhythm_data: { tempo: number; beat_count: number; beat_confidence: number; tempo_curve: { time: number; bpm: number }[] };
   } | null;
+  validity?: MeasurementValidity | null;
+  attempt_delta?: AttemptDelta | null;
+  prior_attempts?: SubmissionSummary[];
+  ai_assessment?: AIAssessmentData | null;
   comments: FeedbackComment[];
+}
+
+export interface StudentLatestAssessment {
+  source_type: "submission" | "solo";
+  source_id: string;
+  title: string;
+  subtitle?: string | null;
+  recorded_at: string;
+  overall_score: number;
+  pitch_score: number;
+  rhythm_score: number;
+  tempo_score: number;
+  vocal_stability_score?: number | null;
+  key_detected?: string | null;
+  reference_key?: string | null;
+  key_match?: boolean | null;
+  validity: MeasurementValidity;
+  attempt_delta?: AttemptDelta | null;
+  flagged_timestamps: Array<{
+    start_time?: number;
+    end_time?: number;
+    time_seconds?: number;
+    timestamp_label?: string;
+    timestamp?: string;
+    type?: string;
+    severity?: string;
+    description?: string;
+  }>;
+  ai_assessment_status: string;
+  ai_assessment?: AIAssessmentData | null;
+  detail_url: string;
+  reference_duration_seconds?: number | null;
+  student_duration_seconds?: number | null;
+  difference_segments?: DifferenceSegment[];
+  aligned_pitch_comparison?: AlignedPitchPoint[];
+  reference_waveform?: { time: number; amp: number }[];
+  student_waveform?: { time: number; amp: number }[];
+  pitch_data?: { time: number; freq: number; confidence?: number; note?: string }[];
+  mistakes?: Array<{
+    time_seconds: number;
+    timestamp: string;
+    type: string;
+    severity: "low" | "medium" | "high";
+    description: string;
+  }>;
+}
+
+export interface TeacherStudentAssessmentCard {
+  submission_id: string;
+  assignment_id: string;
+  assignment_title: string;
+  class_name?: string | null;
+  student_id: string;
+  student_name: string;
+  attempt_number: number;
+  submitted_at: string;
+  review_status: string;
+  overall_score?: number | null;
+  pitch_score?: number | null;
+  rhythm_score?: number | null;
+  tempo_score?: number | null;
+  attempt_delta?: AttemptDelta | null;
+  needs_attention: boolean;
+  attention_reasons: string[];
+  recurring_issues: string[];
+  flagged_timestamps: Array<{
+    start_time?: number;
+    end_time?: number;
+    time_seconds?: number;
+    timestamp_label?: string;
+    timestamp?: string;
+    type?: string;
+    severity?: string;
+    description?: string;
+  }>;
+  ai_assessment_status: string;
+  ai_assessment?: AIAssessmentData | null;
 }
 
 export interface TeacherDashboardData {
@@ -252,6 +343,7 @@ export interface TeacherDashboardData {
   recently_reviewed: SubmissionSummary[];
   upcoming_deadlines: AssignmentSummary[];
   assigned_classes: PracticeClass[];
+  automated_assessments?: TeacherStudentAssessmentCard[];
 }
 
 export interface StudentDashboardData {
@@ -261,6 +353,7 @@ export interface StudentDashboardData {
   upcoming_tasks: AssignmentSummary[];
   recent_feedback: SubmissionSummary[];
   classes_count: number;
+  latest_assessment?: StudentLatestAssessment | null;
 }
 
 export interface StudentClassHistory {

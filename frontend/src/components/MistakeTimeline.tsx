@@ -14,16 +14,16 @@ interface MistakeTimelineProps {
 }
 
 const typeColors: Record<string, { bg: string; text: string; border: string }> = {
-  pitch: { bg: "rgba(234,224,200,0.12)", text: "#EAE0C8", border: "rgba(234,224,200,0.28)" },
-  rhythm: { bg: "rgba(155,170,154,0.14)", text: "#9BAA9A", border: "rgba(155,170,154,0.32)" },
-  tempo: { bg: "rgba(105,117,131,0.18)", text: "#F3EBDD", border: "rgba(105,117,131,0.38)" },
-  unclear: { bg: "rgba(105,117,131,0.12)", text: "#8E9AA8", border: "rgba(105,117,131,0.28)" },
+  pitch: { bg: "rgba(20, 20, 20,0.10)", text: "#141414", border: "rgba(20, 20, 20,0.28)" },
+  rhythm: { bg: "rgba(63, 125, 82,0.14)", text: "#3F7D52", border: "rgba(63, 125, 82,0.32)" },
+  tempo: { bg: "rgba(105, 117, 131,0.16)", text: "#2A2A2A", border: "rgba(105, 117, 131,0.38)" },
+  unclear: { bg: "rgba(105, 117, 131,0.10)", text: "#6E6A60", border: "rgba(105, 117, 131,0.28)" },
 };
 
 const severityConfig: Record<string, { label: string; color: string; bg: string }> = {
-  low: { label: "Low", color: "#9BAA9A", bg: "rgba(155,170,154,0.18)" },
-  medium: { label: "Medium", color: "#EAE0C8", bg: "rgba(234,224,200,0.14)" },
-  high: { label: "High", color: "#DFACAC", bg: "rgba(184,121,121,0.24)" },
+  low: { label: "Low", color: "#3F7D52", bg: "rgba(63, 125, 82,0.18)" },
+  medium: { label: "Medium", color: "#141414", bg: "rgba(20, 20, 20,0.12)" },
+  high: { label: "High", color: "#B23A0E", bg: "rgba(217, 84, 30,0.22)" },
 };
 
 export default function MistakeTimeline({ mistakes }: MistakeTimelineProps) {
@@ -32,7 +32,7 @@ export default function MistakeTimeline({ mistakes }: MistakeTimelineProps) {
       <div className="card h-full">
         <p className="card-title">Detected issues</p>
         <div className="flex flex-col items-center justify-center py-8 text-center">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#9BAA9A" strokeWidth="1.8" className="mb-3">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#3F7D52" strokeWidth="1.8" className="mb-3">
             <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" />
           </svg>
           <p className="text-[13px] text-text-secondary">No issues detected</p>
@@ -61,7 +61,7 @@ export default function MistakeTimeline({ mistakes }: MistakeTimelineProps) {
               className="flex gap-2.5 p-2.5 rounded-lg hover:bg-bg-card-hover transition-colors"
               style={{ border: `1px solid ${tc.border}` }}>
               <div className="flex flex-col items-center pt-0.5">
-                <div className="w-7 h-7 rounded-md flex items-center justify-center shrink-0" style={{ background: tc.bg, color: tc.text }}>
+                <div className="w-7 h-7 rounded-xl flex items-center justify-center shrink-0" style={{ background: tc.bg, color: tc.text }}>
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                     {mistake.type === "pitch" ? <><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></>
                     : mistake.type === "rhythm" ? <><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 8 14" /></>

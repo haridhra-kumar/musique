@@ -137,6 +137,12 @@ async def get_result(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    from ..services.assessment_builder import (
+        compute_analysis_delta,
+        extract_analysis_validity,
+        serialize_ai_assessment,
+    )
+
     result = await db.execute(
         select(Analysis).where(Analysis.id == job_id, Analysis.user_id == user.id)
     )
@@ -148,10 +154,24 @@ async def get_result(
         raise HTTPException(status_code=400, detail=f"Analysis status: {analysis.status}")
 
     rj = analysis.result_json or {}
+    mistakes = [MistakeOut(**m) for m in rj.get("mistakes", [])]
 
-    mistakes = [
-        MistakeOut(**m) for m in rj.get("mistakes", [])
-    ]
+    prior_list = (
+        await db.execute(
+            select(Analysis)
+            .where(
+                Analysis.user_id == user.id,
+                Analysis.id != analysis.id,
+                Analysis.status == "completed",
+                Analysis.created_at < analysis.created_at,
+            )
+            .order_by(Analysis.created_at.desc())
+            .limit(3)
+        )
+    ).scalars().all()
+    delta = compute_analysis_delta(analysis, list(prior_list))
+    validity = extract_analysis_validity(analysis)
+    ai_status, ai_payload = serialize_ai_assessment(analysis.ai_assessment, include_teacher=False)
 
     return AnalysisResultResponse(
         id=analysis.id,
@@ -173,5 +193,32 @@ async def get_result(
         feedback_musician=analysis.feedback.musician_text if analysis.feedback else "",
         pitch_data=rj.get("pitch_data", []),
         rhythm_data=rj.get("rhythm_data", {}),
+        validity=validity,
+        attempt_delta=delta,
+        ai_assessment_status=ai_status,
+        ai_assessment=ai_payload,
         created_at=analysis.created_at,
     )
+
+
+@router.post("/{job_id}/ai-assessment/regenerate", response_model=AnalysisResultResponse)
+async def regenerate_analysis_ai_assessment(
+    job_id: uuid.UUID,
+    force: bool = False,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    from ..services.assessment_builder import generate_analysis_ai_assessment_async
+
+    result = await db.execute(
+        select(Analysis).where(Analysis.id == job_id, Analysis.user_id == user.id)
+    )
+    analysis = result.scalar_one_or_none()
+    if not analysis:
+        raise HTTPException(status_code=404, detail="Analysis not found")
+    if analysis.status != "completed":
+        raise HTTPException(status_code=400, detail="Audio analysis must complete before generating AI insights")
+
+    await generate_analysis_ai_assessment_async(db, analysis, force=force)
+    await db.refresh(analysis)
+    return await get_result(job_id=job_id, user=user, db=db)

@@ -1,12 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import { submissionsApi } from "../lib/api";
 import { useAuthStore } from "../stores/auth";
 import AudioRecorder from "../components/AudioRecorder";
+import AutomatedAssessmentInsights from "../components/AutomatedAssessmentInsights";
 import ComparisonReport from "../components/ComparisonReport";
 import ConfirmButton from "../components/ConfirmButton";
+import PitchWaveformVisualisation from "../components/PitchWaveformVisualisation";
 import SecureAudioPlayer, { formatSec } from "../components/SecureAudioPlayer";
 import StatusBadge from "../components/StatusBadge";
 import type { FeedbackComment, SubmissionDetail, SubmissionSummary } from "../types/education";
@@ -22,6 +24,7 @@ const COMMENT_CATEGORIES = [
 
 export default function SubmissionReviewPage() {
   const { submissionId } = useParams<{ submissionId: string }>();
+  const [searchParams] = useSearchParams();
   const user = useAuthStore((s) => s.user);
   const isStaff = user?.role === "teacher" || user?.role === "org_admin";
   const navigate = useNavigate();
@@ -29,6 +32,7 @@ export default function SubmissionReviewPage() {
 
   const [seekReq, setSeekReq] = useState<{ start: number; end?: number; nonce: number } | null>(null);
   const [activeCommentId, setActiveCommentId] = useState<string | null>(null);
+  const initialJumpDone = useRef(false);
 
   // Teacher overall review state
   const [overallFeedback, setOverallFeedback] = useState("");
@@ -51,6 +55,7 @@ export default function SubmissionReviewPage() {
     queryKey: ["submission-detail", submissionId],
     queryFn: async () => (await submissionsApi.detail(submissionId!)).data,
     enabled: !!submissionId,
+    refetchInterval: (q) => (q.state.data?.ai_assessment_status === "pending" ? 3000 : false),
   });
 
   const { data: pendingQueue = [] } = useQuery<SubmissionSummary[]>({
@@ -62,13 +67,30 @@ export default function SubmissionReviewPage() {
   useEffect(() => {
     if (sub) {
       setOverallFeedback(sub.teacher_overall_feedback || "");
+      const tParam = searchParams.get("t");
+      if (tParam && !initialJumpDone.current) {
+        const parsed = parseFloat(tParam);
+        if (!Number.isNaN(parsed) && parsed >= 0) {
+          initialJumpDone.current = true;
+          setSeekReq({ start: parsed, nonce: Date.now() });
+        }
+      }
     }
-  }, [sub]);
+  }, [sub, searchParams]);
 
   const triggerPlaySegment = (start: number, end?: number, commentId?: string) => {
     setSeekReq({ start, end, nonce: Date.now() });
     if (commentId) setActiveCommentId(commentId);
   };
+
+  const regenerateAiMutation = useMutation({
+    mutationFn: () => submissionsApi.regenerateAi(submissionId!, true),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["submission-detail", submissionId] });
+      queryClient.invalidateQueries({ queryKey: ["teacher-dashboard"] });
+      queryClient.invalidateQueries({ queryKey: ["student-dashboard"] });
+    },
+  });
 
   const saveReviewMutation = useMutation({
     mutationFn: (markReviewed: boolean) =>
@@ -132,13 +154,13 @@ export default function SubmissionReviewPage() {
       start: c.start_seconds,
       end: c.end_seconds,
       label: `${formatSec(c.start_seconds)}–${formatSec(c.end_seconds)}: ${c.comment_text}`,
-      color: "#9BAA9A",
+      color: "#3F7D52",
     })),
     ...(sub.comparison?.difference_segments || []).map((d) => ({
       start: d.start_time,
       end: d.end_time,
       label: d.description,
-      color: "#B87979",
+      color: "#D9541E",
     })),
   ];
 
@@ -229,11 +251,11 @@ export default function SubmissionReviewPage() {
       {/* SECTION A: Personal Teacher Feedback (Clearly separated from Automated Musique Assessment) */}
       <div
         className="card space-y-5"
-        style={{ borderColor: "rgba(155,170,154,0.38)" }}
+        style={{ borderColor: "rgba(63, 125, 82, 0.38)" }}
       >
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div>
-            <p className="card-title !mb-1 !text-[#9BAA9A]">Teacher&apos;s Personal Feedback</p>
+            <p className="card-title !mb-1 !text-[#3F7D52]">Teacher&apos;s Personal Feedback</p>
             <p className="text-[12px] text-text-dim">
               {sub.reviewed_at
                 ? `Written personally by ${sub.reviewer_name || "your coach"} on ${new Date(sub.reviewed_at).toLocaleString()}`
@@ -242,7 +264,7 @@ export default function SubmissionReviewPage() {
                 : "Personal notes from your teacher (separate from Musique's automated scores below)."}
             </p>
           </div>
-          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#9BAA9A]/15 text-[#9BAA9A] border border-[#9BAA9A]/35">
+          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#3F7D52]/15 text-[#3F7D52] border border-[#3F7D52]/35">
             Personal Teacher Review
           </span>
         </div>
@@ -281,7 +303,7 @@ export default function SubmissionReviewPage() {
             </div>
           </div>
         ) : (
-          <div className="rounded-md border border-border bg-bg-input p-4">
+          <div className="rounded-2xl border border-border-soft bg-[#F3EDE1] p-4">
             <p className="text-[11px] uppercase tracking-wider text-text-soft mb-1.5">Coach&apos;s Overall Note</p>
             {sub.teacher_overall_feedback ? (
               <p className="text-[13px] text-text-primary leading-relaxed whitespace-pre-line">
@@ -423,8 +445,8 @@ export default function SubmissionReviewPage() {
                 return (
                   <div
                     key={c.id}
-                    className={`rounded-md border p-3.5 space-y-2.5 transition-colors ${
-                      isPlayingThis ? "border-accent bg-accent-bg/20" : "border-border bg-bg-input"
+                    className={`rounded-2xl border p-3.5 space-y-2.5 transition-colors ${
+                      isPlayingThis ? "border-accent bg-accent-bg/30" : "border-border-soft bg-[#FBF8F1]"
                     }`}
                   >
                     <div className="flex items-start justify-between gap-3 flex-wrap">
@@ -432,7 +454,7 @@ export default function SubmissionReviewPage() {
                         <button
                           type="button"
                           onClick={() => triggerPlaySegment(c.start_seconds, c.end_seconds, c.id)}
-                          className="px-2.5 py-1 rounded bg-[#9BAA9A]/15 border border-[#9BAA9A]/40 text-[#9BAA9A] font-mono text-[11px] hover:bg-[#9BAA9A] hover:text-[#171D25] transition-colors cursor-pointer"
+                          className="px-3 py-1 rounded-full bg-[#3F7D52]/15 border border-[#3F7D52]/40 text-[#3F7D52] font-mono text-[11px] font-medium hover:bg-[#3F7D52] hover:text-[#FFFDF7] transition-colors cursor-pointer"
                         >
                           ▶ Replay {formatSec(c.start_seconds)}–{formatSec(c.end_seconds)}
                         </button>
@@ -507,8 +529,28 @@ export default function SubmissionReviewPage() {
       </div>
 
       {/* SECTION B: Automated Reference Comparison (Musique Pipeline) */}
+      {sub.prior_attempts && sub.prior_attempts.length > 0 && (
+        <div className="card">
+          <p className="card-title !mb-2">Previous Attempts on This Assignment</p>
+          <div className="flex flex-wrap gap-2">
+            {sub.prior_attempts.map((att) => (
+              <Link
+                key={att.id}
+                to={isStaff ? `/reviews/${att.id}` : `/submissions/${att.id}`}
+                className="px-3 py-1.5 rounded-full border border-border-soft bg-[#F3EDE1] hover:border-ink text-[12px] text-text-secondary transition-colors"
+              >
+                Attempt #{att.attempt_number}:{" "}
+                <span className="font-semibold text-text-primary">
+                  {att.overall_comparison_score != null ? `${att.overall_comparison_score}%` : "--"}
+                </span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+
       {sub.status === "analysis_failed" ? (
-        <div className="card border-[#B87979]">
+        <div className="card border-[#D9541E]">
           <p className="card-title !text-error">Automated Analysis Unavailable</p>
           <p className="text-[13px] text-text-secondary">
             {sub.error_message || "Musique couldn't extract automated pitch/rhythm metrics from this file, but you and your teacher can still listen and exchange feedback above."}
@@ -519,20 +561,48 @@ export default function SubmissionReviewPage() {
           comparison={sub.comparison}
           comments={sub.comments}
           onPlaySegment={(start, end) => triggerPlaySegment(start, end)}
-          defaultExpandedCharts={isStaff}
+          defaultExpandedCharts={true}
+          aiAssessment={sub.ai_assessment}
+          aiStatus={sub.ai_assessment_status}
+          validity={sub.validity}
+          attemptDelta={sub.attempt_delta}
+          showTeacherInsights={isStaff}
+          onRegenerateAi={() => regenerateAiMutation.mutate()}
+          isRegeneratingAi={regenerateAiMutation.isPending}
         />
       ) : sub.analysis_result ? (
-        <div className="card">
-          <div className="flex items-center justify-between mb-3">
-            <p className="card-title !mb-0">Automated Musique Assessment</p>
-            <span className="h-badge">Automated Analysis</span>
+        <div className="space-y-5">
+          <div className="card space-y-4">
+            <div className="flex items-center justify-between">
+              <p className="card-title !mb-0">Automated Musique Assessment</p>
+              <span className="h-badge">Automated Analysis</span>
+            </div>
+            <p className="text-[13px] text-text-secondary">
+              Overall score: <span className="text-accent font-medium">{sub.analysis_result.overall_score}%</span> ·
+              Pitch {sub.analysis_result.pitch_score}% · Rhythm {sub.analysis_result.rhythm_score}% ·
+              Tempo {sub.analysis_result.tempo_score}%
+            </p>
+            <AutomatedAssessmentInsights
+              aiAssessment={sub.ai_assessment}
+              aiStatus={sub.ai_assessment_status}
+              validity={sub.validity}
+              attemptDelta={sub.attempt_delta}
+              showTeacherInsights={isStaff}
+              onPlaySegment={(start, end) => triggerPlaySegment(start, end)}
+              onRegenerate={() => regenerateAiMutation.mutate()}
+              isRegenerating={regenerateAiMutation.isPending}
+            />
+            {!sub.ai_assessment?.performance_explanation && (
+              <p className="text-[13px] text-text-dim">{sub.analysis_result.feedback_beginner}</p>
+            )}
           </div>
-          <p className="text-[13px] text-text-secondary mb-3">
-            Overall score: <span className="text-accent font-medium">{sub.analysis_result.overall_score}%</span> ·
-            Pitch {sub.analysis_result.pitch_score}% · Rhythm {sub.analysis_result.rhythm_score}% ·
-            Tempo {sub.analysis_result.tempo_score}%
-          </p>
-          <p className="text-[13px] text-text-dim">{sub.analysis_result.feedback_beginner}</p>
+          <PitchWaveformVisualisation
+            mode="solo"
+            defaultExpanded={true}
+            pitchData={sub.analysis_result.pitch_data}
+            mistakes={sub.analysis_result.mistakes}
+            duration={sub.analysis_result.duration_seconds || 0}
+          />
         </div>
       ) : null}
     </motion.div>

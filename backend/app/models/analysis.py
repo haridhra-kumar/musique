@@ -43,6 +43,7 @@ class Analysis(Base):
     user = relationship("User", back_populates="analyses")
     timestamps = relationship("AnalysisTimestamp", back_populates="analysis", lazy="selectin", cascade="all, delete-orphan")
     feedback = relationship("AnalysisFeedback", back_populates="analysis", uselist=False, lazy="selectin", cascade="all, delete-orphan")
+    ai_assessment = relationship("AIAssessment", back_populates="analysis", uselist=False, lazy="selectin", cascade="all, delete-orphan")
 
 
 class AnalysisTimestamp(Base):

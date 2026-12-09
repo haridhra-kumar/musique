@@ -48,12 +48,12 @@ export default function SetupChecklist({
   };
 
   return (
-    <div className="card mb-6" style={{ borderColor: "rgba(155,170,154,0.38)" }}>
+    <div className="card mb-6" style={{ borderColor: "rgba(63, 125, 82,0.45)" }}>
       <div className="flex items-start justify-between gap-4 mb-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <p className="card-title !mb-0 !text-[#9BAA9A]">{heading}</p>
-            <span className="h-badge !text-[#9BAA9A] !border-[#9BAA9A]/35">
+            <p className="card-title !mb-0 !text-[#3F7D52]">{heading}</p>
+            <span className="h-badge !text-[#3F7D52] !border-[#3F7D52]/40 !bg-[#3F7D52]/12">
               {completedCount} of {steps.length} done
             </span>
           </div>
@@ -62,7 +62,7 @@ export default function SetupChecklist({
         <button
           type="button"
           onClick={handleDismiss}
-          className="text-[11px] text-text-faint hover:text-[#F3EBDD] cursor-pointer shrink-0"
+          className="text-[11px] text-text-faint hover:text-[#2A2A2A] cursor-pointer shrink-0"
         >
           Dismiss
         </button>
@@ -72,15 +72,15 @@ export default function SetupChecklist({
         {steps.map((step, idx) => (
           <div
             key={step.id}
-            className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-md border border-border-soft bg-[#202833] px-3.5 py-2.5"
+            className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-border-soft bg-[#F3EDE1] px-4 py-3"
           >
             <div className="flex items-start gap-3">
               <span
                 className="w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-semibold shrink-0 mt-0.5"
                 style={
                   step.done
-                    ? { background: "#9BAA9A", color: "#171D25", border: "1px solid #9BAA9A" }
-                    : { background: "rgba(234,224,200,0.14)", color: "#EAE0C8", border: "1px solid rgba(234,224,200,0.38)" }
+                    ? { background: "#3F7D52", color: "#FFFDF7", border: "1px solid #3F7D52" }
+                    : { background: "rgba(20, 20, 20,0.12)", color: "#141414", border: "1px solid rgba(20, 20, 20,0.38)" }
                 }
               >
                 {step.done ? "✓" : idx + 1}

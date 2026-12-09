@@ -6,6 +6,14 @@ from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field
 
+from .ai_assessment import (
+    AIAssessmentOut,
+    AttemptDeltaOut,
+    MeasurementValidityOut,
+    StudentLatestAssessmentOut,
+    TeacherStudentAssessmentCardOut,
+)
+
 # ── Organisations & Memberships ──────────────────────────────────────────────
 
 
@@ -275,6 +283,9 @@ class SubmissionSummaryOut(BaseModel):
     overall_personal_score: int | None = None
     teacher_overall_feedback: str | None = None
     comments_count: int = 0
+    ai_assessment_status: str | None = None
+    ai_summary_headline: str | None = None
+    needs_attention: bool = False
     due_date: datetime | None = None
     is_overdue: bool = False
     submitted_at: datetime
@@ -299,6 +310,10 @@ class SubmissionDetailOut(SubmissionSummaryOut):
     reviewer_name: str | None = None
     comparison: dict | None = None
     analysis_result: dict | None = None
+    validity: MeasurementValidityOut | None = None
+    attempt_delta: AttemptDeltaOut | None = None
+    prior_attempts: list[SubmissionSummaryOut] = []
+    ai_assessment: AIAssessmentOut | None = None
     comments: list[FeedbackCommentOut] = []
 
 
@@ -318,6 +333,7 @@ class TeacherDashboardOut(BaseModel):
     recently_reviewed: list[SubmissionSummaryOut]
     upcoming_deadlines: list[AssignmentSummaryOut]
     assigned_classes: list[PracticeClassOut]
+    automated_assessments: list[TeacherStudentAssessmentCardOut] = []
 
 
 class StudentDashboardOut(BaseModel):
@@ -327,6 +343,7 @@ class StudentDashboardOut(BaseModel):
     upcoming_tasks: list[AssignmentSummaryOut]
     recent_feedback: list[SubmissionSummaryOut]
     classes_count: int
+    latest_assessment: StudentLatestAssessmentOut | None = None
 
 
 # Resolve forward refs

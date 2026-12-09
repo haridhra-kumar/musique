@@ -8,6 +8,7 @@ import logging
 import time
 
 from . import numpy_compat  # noqa: F401
+from .assessment_context import compute_solo_validity
 from .feedback import generate_feedback
 from .key import detect_key, detect_octave_shift
 from .loader import load_audio
@@ -44,7 +45,12 @@ def analyze(audio_path: str) -> dict:
         }
         for f in pitch_frames
     ]
-    voiced_count = sum(1 for f in pitch_frames if f.is_voiced)
+    voiced_frames = [f for f in pitch_frames if f.is_voiced]
+    voiced_count = len(voiced_frames)
+    mean_pitch_conf = (
+        round(sum(float(f.confidence) for f in voiced_frames) / voiced_count, 3)
+        if voiced_count > 0 else None
+    )
     logger.info("Pitch: %d frames, %d voiced", len(pitch_frames), voiced_count)
 
     # Step 6: Key detection
@@ -99,7 +105,7 @@ def analyze(audio_path: str) -> dict:
     elapsed = time.time() - t0
     logger.info("Analysis complete in %.2fs", elapsed)
 
-    return {
+    result_payload = {
         "overall_score": o_score,
         "pitch_score": p_score,
         "rhythm_score": r_score,
@@ -124,6 +130,12 @@ def analyze(audio_path: str) -> dict:
             "tempo_curve": rhythm.tempo_curve,
         },
     }
+    result_payload["validity"] = compute_solo_validity(
+        result_payload,
+        voiced_frame_count=voiced_count,
+        mean_pitch_confidence=mean_pitch_conf,
+    )
+    return result_payload
 
 
 def _summarize_pitch(frames: list[dict]) -> list[dict]:

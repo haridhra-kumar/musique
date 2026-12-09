@@ -122,7 +122,7 @@ export default function SecureAudioPlayer({
 
   if (error) {
     return (
-      <div className="rounded-md px-3.5 py-2.5 border border-border bg-bg-input text-[12px] text-error">
+      <div className="rounded-2xl px-4 py-3 border border-[#D9541E]/40 bg-[#D9541E]/10 text-[12px] text-error">
         {error}
       </div>
     );
@@ -177,7 +177,7 @@ export default function SecureAudioPlayer({
           disabled={loading || !blobUrl}
           aria-label={playing ? "Pause" : "Play"}
           className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer disabled:opacity-40"
-          style={{ background: "#EAE0C8", color: "#171D25" }}
+          style={{ background: "#141414", color: "#FFFDF7" }}
         >
           {loading ? (
             <svg className="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none">
@@ -224,7 +224,7 @@ export default function SecureAudioPlayer({
                 togglePlay();
               }
             }}
-            className="relative h-2.5 bg-[#202833] rounded-full cursor-pointer overflow-hidden border border-border"
+            className="relative h-2.5 bg-[#F3EDE1] rounded-full cursor-pointer overflow-hidden border border-border-hover"
           >
             {/* Selected range highlight (for teacher feedback) */}
             {selectableRange && duration > 0 && (
@@ -233,7 +233,7 @@ export default function SecureAudioPlayer({
                 style={{
                   left: `${(selectableRange.start / duration) * 100}%`,
                   width: `${Math.max(1, ((selectableRange.end - selectableRange.start) / duration) * 100)}%`,
-                  background: "#F3EBDD",
+                  background: "#2A2A2A",
                 }}
               />
             )}
@@ -251,7 +251,7 @@ export default function SecureAudioPlayer({
                     style={{
                       left: `${left}%`,
                       width: `${Math.max(0.8, width)}%`,
-                      background: m.color || "#B87979",
+                      background: m.color || "#D9541E",
                     }}
                   />
                 );
@@ -260,7 +260,7 @@ export default function SecureAudioPlayer({
             {/* Playhead progress */}
             <div
               className="h-full rounded-full transition-[width] duration-75"
-              style={{ width: `${pct}%`, background: "#9BAA9A" }}
+              style={{ width: `${pct}%`, background: "#3F7D52" }}
             />
           </div>
           {!label && !sublabel && (

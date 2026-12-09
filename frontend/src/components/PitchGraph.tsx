@@ -5,8 +5,8 @@ import {
 interface PitchDataPoint {
   time: number;
   freq: number;
-  confidence: number;
-  note: string;
+  confidence?: number;
+  note?: string;
 }
 
 interface PitchGraphProps {
@@ -68,15 +68,15 @@ export default function PitchGraph({ data, mistakes = [] }: PitchGraphProps) {
         <p className="card-title !mb-0">Timestamped pitch map</p>
         <div className="flex items-center gap-4 text-[11px] text-text-muted">
           <span className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full" style={{ background: "#EAE0C8" }} />
+            <span className="w-2 h-2 rounded-full" style={{ background: "#141414" }} />
             Your voice
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full" style={{ background: "#697583" }} />
+            <span className="w-2 h-2 rounded-full" style={{ background: "#8A8476" }} />
             Reference notes
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="w-4 h-1.5 rounded-sm" style={{ background: "#B87979" }} />
+            <span className="w-4 h-1.5 rounded-sm" style={{ background: "#D9541E" }} />
             Drift zone
           </span>
         </div>
@@ -84,34 +84,34 @@ export default function PitchGraph({ data, mistakes = [] }: PitchGraphProps) {
       <div className="h-[340px] md:h-[440px]">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={chartData} margin={{ top: 10, right: 16, left: 4, bottom: 8 }}>
-            <CartesianGrid stroke="#273241" />
-            <XAxis dataKey="time" tickFormatter={formatTime} stroke="#2E3A4A"
-              tick={{ fontSize: 11, fill: "#8E9AA8" }} axisLine={{ stroke: "#2E3A4A" }} minTickGap={30} />
-            <YAxis domain={[minFreq, maxFreq]} stroke="#2E3A4A"
-              tick={{ fontSize: 11, fill: "#8E9AA8" }} axisLine={{ stroke: "#2E3A4A" }}
+            <CartesianGrid stroke="#EFE8DA" />
+            <XAxis dataKey="time" type="number" domain={["dataMin", "dataMax"]} tickFormatter={formatTime} stroke="#E6DECD"
+              tick={{ fontSize: 11, fill: "#6E6A60" }} axisLine={{ stroke: "#E6DECD" }} minTickGap={35} />
+            <YAxis domain={[minFreq, maxFreq]} stroke="#E6DECD"
+              tick={{ fontSize: 11, fill: "#6E6A60" }} axisLine={{ stroke: "#E6DECD" }}
               tickFormatter={(v: number) => `${Math.round(v)}Hz`} width={52} />
             <Tooltip contentStyle={{
-              background: "#171D25", border: "1px solid rgba(234,224,200,0.22)", borderRadius: "6px", color: "#F3EBDD", fontSize: "11px",
+              background: "#FFFDF7", border: "1px solid rgba(20, 20, 20,0.22)", borderRadius: "12px", color: "#2A2A2A", fontSize: "11px",
             }} formatter={(value: unknown, name: string) => {
               if (name === "freq" && typeof value === "number") return [`${Math.round(value)} Hz`, "Frequency"];
               return [String(value ?? ""), name];
             }} labelFormatter={(label: number) => formatTime(label)} />
             {refNotes.map(([note, freq]) => (
-              <ReferenceLine key={note} y={freq} stroke="#697583" strokeDasharray="4 4" strokeOpacity={0.5}
-                label={{ value: note, position: "left", fill: "#8E9AA8", fontSize: 9 }} />
+              <ReferenceLine key={note} y={freq} stroke="#8A8476" strokeDasharray="4 4" strokeOpacity={0.5}
+                label={{ value: note, position: "left", fill: "#6E6A60", fontSize: 9 }} />
             ))}
             {pitchMistakes.map((m, i) => (
               <ReferenceArea
                 key={`drift-${i}`}
                 x1={m.time_seconds - bandHalf}
                 x2={m.time_seconds + bandHalf}
-                fill="#B87979"
+                fill="#D9541E"
                 fillOpacity={m.severity === "high" ? 0.28 : 0.16}
-                stroke="#B87979"
+                stroke="#D9541E"
                 strokeOpacity={0.45}
               />
             ))}
-            <Line type="monotone" dataKey="freq" stroke="#EAE0C8" strokeWidth={1.7}
+            <Line type="monotone" dataKey="freq" stroke="#141414" strokeWidth={1.7}
               dot={false} connectNulls={false} animationDuration={2000} />
           </LineChart>
         </ResponsiveContainer>
