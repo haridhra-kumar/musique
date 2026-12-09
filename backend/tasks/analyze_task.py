@@ -1,8 +1,10 @@
 """
-Celery task that runs the audio analysis pipeline and stores results.
+Celery tasks that run the audio analysis pipeline (personal analyses,
+teacher reference tracks, and student assignment submissions with comparison).
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import re
@@ -15,6 +17,7 @@ from sqlalchemy.orm import sessionmaker
 import pipeline.numpy_compat  # noqa: F401
 from app.config import get_settings
 from app.models.analysis import Analysis, AnalysisFeedback, AnalysisTimestamp
+from app.models.education import Assignment, ReferenceTrack, Submission
 
 from .celery_app import celery_app
 
@@ -55,6 +58,39 @@ def to_native(obj):
     return obj
 
 
+def _populate_analysis_from_result(session, analysis: Analysis, result: dict) -> None:
+    analysis.status = "completed"
+    analysis.overall_score = result["overall_score"]
+    analysis.pitch_score = result["pitch_score"]
+    analysis.rhythm_score = result["rhythm_score"]
+    analysis.tempo_score = result["tempo_score"]
+    analysis.vocal_stability_score = result.get("vocal_stability_score", 0)
+    analysis.key_detected = result.get("key_detected")
+    analysis.octave_shift = result.get("octave_shift", 0)
+    analysis.tempo_bpm = result.get("tempo_bpm")
+    analysis.quality_warning = result.get("quality_warning", False)
+    analysis.snr_db = result.get("snr_db")
+    analysis.duration_seconds = result.get("duration_seconds")
+    analysis.processing_time_seconds = result.get("processing_time_seconds")
+    analysis.result_json = result
+
+    for m in result.get("mistakes", []):
+        session.add(AnalysisTimestamp(
+            analysis_id=analysis.id,
+            time_seconds=m["time_seconds"],
+            issue_type=m["type"],
+            severity=m["severity"],
+            description=m["description"],
+        ))
+
+    if not analysis.feedback:
+        session.add(AnalysisFeedback(
+            analysis_id=analysis.id,
+            beginner_text=result.get("feedback_beginner", ""),
+            musician_text=result.get("feedback_musician", ""),
+        ))
+
+
 def process_analysis(analysis_id: str, storage_key: str) -> dict:
     """Core analysis execution used by both Celery and FastAPI BackgroundTasks."""
     import pipeline
@@ -77,42 +113,12 @@ def process_analysis(analysis_id: str, storage_key: str) -> dict:
         if not analysis:
             raise ValueError(f"Analysis record {analysis_id} not found in database")
 
-        import asyncio
         file_path, is_temp = asyncio.run(get_file_path_info(storage_key))
 
         logger.info("Running pipeline on %s", file_path)
         result = to_native(pipeline.analyze(file_path))
 
-        analysis.status = "completed"
-        analysis.overall_score = result["overall_score"]
-        analysis.pitch_score = result["pitch_score"]
-        analysis.rhythm_score = result["rhythm_score"]
-        analysis.tempo_score = result["tempo_score"]
-        analysis.vocal_stability_score = result.get("vocal_stability_score", 0)
-        analysis.key_detected = result.get("key_detected")
-        analysis.octave_shift = result.get("octave_shift", 0)
-        analysis.tempo_bpm = result.get("tempo_bpm")
-        analysis.quality_warning = result.get("quality_warning", False)
-        analysis.snr_db = result.get("snr_db")
-        analysis.duration_seconds = result.get("duration_seconds")
-        analysis.processing_time_seconds = result.get("processing_time_seconds")
-        analysis.result_json = result
-
-        for m in result.get("mistakes", []):
-            session.add(AnalysisTimestamp(
-                analysis_id=analysis.id,
-                time_seconds=m["time_seconds"],
-                issue_type=m["type"],
-                severity=m["severity"],
-                description=m["description"],
-            ))
-
-        session.add(AnalysisFeedback(
-            analysis_id=analysis.id,
-            beginner_text=result.get("feedback_beginner", ""),
-            musician_text=result.get("feedback_musician", ""),
-        ))
-
+        _populate_analysis_from_result(session, analysis, result)
         session.commit()
         logger.info("Analysis %s completed: score=%d", analysis_id, result["overall_score"])
         return {"status": "completed", "score": result["overall_score"]}
@@ -146,6 +152,175 @@ def process_analysis(analysis_id: str, storage_key: str) -> dict:
                 pass
 
 
+def process_reference_track(track_id: str, storage_key: str) -> dict:
+    """Analyze a teacher's uploaded reference track so student submissions can compare against it."""
+    import pipeline
+    from app.services.storage import get_file_path_info
+
+    session = SyncSession()
+    file_path = None
+    is_temp = False
+
+    try:
+        track = None
+        for _ in range(5):
+            track = session.execute(
+                select(ReferenceTrack).where(ReferenceTrack.id == uuid.UUID(track_id))
+            ).scalar_one_or_none()
+            if track:
+                break
+            time.sleep(0.3)
+
+        if not track:
+            raise ValueError(f"ReferenceTrack {track_id} not found")
+
+        file_path, is_temp = asyncio.run(get_file_path_info(storage_key))
+        result = to_native(pipeline.analyze(file_path))
+
+        track.analysis_status = "completed"
+        track.analysis_error = None
+        track.duration_seconds = result.get("duration_seconds")
+        track.key_detected = result.get("key_detected")
+        track.tempo_bpm = result.get("tempo_bpm")
+        track.analysis_json = result
+        session.commit()
+        logger.info("Reference track %s analyzed successfully", track_id)
+        return {"status": "completed"}
+
+    except Exception as e:
+        logger.exception("Reference track %s analysis failed: %s", track_id, e)
+        try:
+            session.rollback()
+        except Exception:
+            pass
+        try:
+            with SyncSession() as err_session:
+                err_track = err_session.execute(
+                    select(ReferenceTrack).where(ReferenceTrack.id == uuid.UUID(track_id))
+                ).scalar_one_or_none()
+                if err_track:
+                    err_track.analysis_status = "failed"
+                    err_track.analysis_error = str(e)[:500]
+                    err_session.commit()
+        except Exception:
+            pass
+        raise
+    finally:
+        session.close()
+        if is_temp and file_path and os.path.exists(file_path):
+            try:
+                os.remove(file_path)
+            except Exception:
+                pass
+
+
+def process_submission_analysis(submission_id: str) -> dict:
+    """Run personal analysis on student submission AND compare against assignment reference track."""
+    import pipeline
+    from app.services.storage import get_file_path_info
+    from pipeline.compare import compare_to_reference
+
+    session = SyncSession()
+    stu_file_path = None
+    stu_is_temp = False
+    ref_file_path = None
+    ref_is_temp = False
+
+    try:
+        sub = None
+        for _ in range(5):
+            sub = session.execute(
+                select(Submission).where(Submission.id == uuid.UUID(submission_id))
+            ).scalar_one_or_none()
+            if sub:
+                break
+            time.sleep(0.3)
+
+        if not sub:
+            raise ValueError(f"Submission {submission_id} not found")
+
+        stu_file_path, stu_is_temp = asyncio.run(get_file_path_info(sub.storage_key))
+        stu_result = to_native(pipeline.analyze(stu_file_path))
+
+        if sub.analysis_id:
+            analysis = session.execute(
+                select(Analysis).where(Analysis.id == sub.analysis_id)
+            ).scalar_one_or_none()
+            if analysis:
+                _populate_analysis_from_result(session, analysis, stu_result)
+
+        assignment = session.execute(
+            select(Assignment).where(Assignment.id == sub.assignment_id)
+        ).scalar_one_or_none()
+
+        if assignment and assignment.reference_track_id:
+            ref_track = session.execute(
+                select(ReferenceTrack).where(ReferenceTrack.id == assignment.reference_track_id)
+            ).scalar_one_or_none()
+
+            if ref_track:
+                if ref_track.analysis_status != "completed" or not ref_track.analysis_json:
+                    try:
+                        ref_file_path, ref_is_temp = asyncio.run(get_file_path_info(ref_track.storage_key))
+                        ref_result = to_native(pipeline.analyze(ref_file_path))
+                        ref_track.analysis_status = "completed"
+                        ref_track.analysis_error = None
+                        ref_track.duration_seconds = ref_result.get("duration_seconds")
+                        ref_track.key_detected = ref_result.get("key_detected")
+                        ref_track.tempo_bpm = ref_result.get("tempo_bpm")
+                        ref_track.analysis_json = ref_result
+                    except Exception as ref_err:
+                        logger.warning("Reference track fallback analysis failed: %s", ref_err)
+
+                if ref_track.analysis_status == "completed" and ref_track.analysis_json:
+                    comparison = to_native(compare_to_reference(ref_track.analysis_json, stu_result))
+                    sub.comparison_json = comparison
+                    sub.overall_comparison_score = comparison["overall_comparison_score"]
+                    sub.pitch_accuracy_score = comparison["pitch_accuracy"]
+                    sub.rhythm_accuracy_score = comparison["rhythm_accuracy"]
+                    sub.tempo_accuracy_score = comparison["tempo_accuracy"]
+
+        sub.status = "analyzed"
+        sub.error_message = None
+        session.commit()
+        logger.info("Submission %s analyzed successfully", submission_id)
+        return {"status": "analyzed", "score": sub.overall_comparison_score}
+
+    except Exception as e:
+        logger.exception("Submission %s analysis failed: %s", submission_id, e)
+        try:
+            session.rollback()
+        except Exception:
+            pass
+        try:
+            with SyncSession() as err_session:
+                err_sub = err_session.execute(
+                    select(Submission).where(Submission.id == uuid.UUID(submission_id))
+                ).scalar_one_or_none()
+                if err_sub:
+                    err_sub.status = "analysis_failed"
+                    err_sub.error_message = str(e)[:500]
+                    if err_sub.analysis_id:
+                        err_analysis = err_session.execute(
+                            select(Analysis).where(Analysis.id == err_sub.analysis_id)
+                        ).scalar_one_or_none()
+                        if err_analysis:
+                            err_analysis.status = "failed"
+                            err_analysis.error_message = str(e)[:500]
+                    err_session.commit()
+        except Exception:
+            pass
+        raise
+    finally:
+        session.close()
+        for p, tmp in [(stu_file_path, stu_is_temp), (ref_file_path, ref_is_temp)]:
+            if tmp and p and os.path.exists(p):
+                try:
+                    os.remove(p)
+                except Exception:
+                    pass
+
+
 @celery_app.task(name="tasks.analyze_task.run_analysis", bind=True, max_retries=2)
 def run_analysis(self, analysis_id: str, storage_key: str) -> dict:
     try:
@@ -164,6 +339,26 @@ def run_analysis(self, analysis_id: str, storage_key: str) -> dict:
         raise
 
 
+@celery_app.task(name="tasks.analyze_task.run_reference_track", bind=True, max_retries=2)
+def run_reference_track(self, track_id: str, storage_key: str) -> dict:
+    try:
+        return process_reference_track(track_id, storage_key)
+    except Exception as e:
+        if isinstance(e, (ConnectionError, TimeoutError)) and self.request.retries < self.max_retries:
+            raise self.retry(exc=e, countdown=15)
+        raise
+
+
+@celery_app.task(name="tasks.analyze_task.run_submission_analysis", bind=True, max_retries=2)
+def run_submission_analysis(self, submission_id: str) -> dict:
+    try:
+        return process_submission_analysis(submission_id)
+    except Exception as e:
+        if isinstance(e, (ConnectionError, TimeoutError)) and self.request.retries < self.max_retries:
+            raise self.retry(exc=e, countdown=15)
+        raise
+
+
 def run_analysis_background(analysis_id: str, storage_key: str) -> dict:
     """Direct execution for FastAPI BackgroundTasks when Celery is not available."""
     try:
@@ -172,3 +367,18 @@ def run_analysis_background(analysis_id: str, storage_key: str) -> dict:
         logger.error("Background task analysis %s failed: %s", analysis_id, e)
         return {"status": "failed", "error": str(e)}
 
+
+def run_reference_track_background(track_id: str, storage_key: str) -> dict:
+    try:
+        return process_reference_track(track_id, storage_key)
+    except Exception as e:
+        logger.error("Background reference track %s failed: %s", track_id, e)
+        return {"status": "failed", "error": str(e)}
+
+
+def run_submission_analysis_background(submission_id: str) -> dict:
+    try:
+        return process_submission_analysis(submission_id)
+    except Exception as e:
+        logger.error("Background submission %s failed: %s", submission_id, e)
+        return {"status": "failed", "error": str(e)}

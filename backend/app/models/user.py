@@ -18,9 +18,11 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     credits: Mapped[int] = mapped_column(Integer, default=5, nullable=False)
     plan_type: Mapped[str] = mapped_column(String(20), default="free", nullable=False)
+    role: Mapped[str] = mapped_column(String(20), default="student", nullable=False, index=True)
     firebase_uid: Mapped[str | None] = mapped_column(String(128), unique=True, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
     analyses = relationship("Analysis", back_populates="user", lazy="selectin")
     transactions = relationship("Transaction", back_populates="user", lazy="selectin")
+    org_memberships = relationship("OrganisationMembership", back_populates="user", lazy="selectin")

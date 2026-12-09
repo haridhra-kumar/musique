@@ -32,14 +32,14 @@ export default function WaveformViewer({ duration, mistakes, pitchData = [] }: W
     ctx.clearRect(0, 0, w, h);
 
     const bgGrad = ctx.createLinearGradient(0, 0, w, 0);
-    bgGrad.addColorStop(0, "rgba(212,168,67,0.02)");
-    bgGrad.addColorStop(0.5, "rgba(212,168,67,0.04)");
-    bgGrad.addColorStop(1, "rgba(212,168,67,0.02)");
+    bgGrad.addColorStop(0, "rgba(32,40,51,0.95)");
+    bgGrad.addColorStop(0.5, "rgba(23,29,37,0.95)");
+    bgGrad.addColorStop(1, "rgba(32,40,51,0.95)");
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, w, h);
 
     const severityColors: Record<string, string> = {
-      low: "rgba(212,168,67,0.1)", medium: "rgba(212,168,67,0.15)", high: "rgba(192,57,43,0.15)",
+      low: "rgba(155,170,154,0.18)", medium: "rgba(234,224,200,0.14)", high: "rgba(184,121,121,0.28)",
     };
 
     mistakes.forEach((m) => {
@@ -47,7 +47,7 @@ export default function WaveformViewer({ duration, mistakes, pitchData = [] }: W
       const regionW = Math.max(8, (2 / duration) * w);
       ctx.fillStyle = severityColors[m.severity] || severityColors.low;
       ctx.fillRect(x - regionW / 2, 0, regionW, h);
-      ctx.strokeStyle = m.severity === "high" ? "rgba(192,57,43,0.4)" : "rgba(212,168,67,0.3)";
+      ctx.strokeStyle = m.severity === "high" ? "rgba(184,121,121,0.65)" : "rgba(155,170,154,0.45)";
       ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
     });
@@ -77,30 +77,30 @@ export default function WaveformViewer({ duration, mistakes, pitchData = [] }: W
     }
 
     const waveGrad = ctx.createLinearGradient(0, 0, w, 0);
-    waveGrad.addColorStop(0, "rgba(184,150,58,0.5)");
-    waveGrad.addColorStop(0.5, "rgba(212,168,67,0.6)");
-    waveGrad.addColorStop(1, "rgba(232,197,90,0.5)");
+    waveGrad.addColorStop(0, "rgba(155,170,154,0.65)");
+    waveGrad.addColorStop(0.5, "rgba(234,224,200,0.8)");
+    waveGrad.addColorStop(1, "rgba(155,170,154,0.65)");
 
     ctx.beginPath(); ctx.moveTo(0, centerY);
     points.forEach((p) => ctx.lineTo(p.x, p.y));
     ctx.lineTo(w, centerY); ctx.closePath();
-    ctx.fillStyle = waveGrad; ctx.globalAlpha = 0.6; ctx.fill();
+    ctx.fillStyle = waveGrad; ctx.globalAlpha = 0.7; ctx.fill();
 
     ctx.beginPath(); ctx.moveTo(0, centerY);
     points.forEach((p) => ctx.lineTo(p.x, 2 * centerY - p.y));
     ctx.lineTo(w, centerY); ctx.closePath(); ctx.fill();
     ctx.globalAlpha = 1;
 
-    ctx.strokeStyle = "rgba(212,168,67,0.2)"; ctx.lineWidth = 1;
+    ctx.strokeStyle = "rgba(234,224,200,0.22)"; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(0, centerY); ctx.lineTo(w, centerY); ctx.stroke();
 
-    ctx.fillStyle = "rgba(255,255,255,0.25)";
+    ctx.fillStyle = "#8E9AA8";
     ctx.font = "10px Inter, sans-serif";
     const interval = duration > 120 ? 30 : duration > 60 ? 15 : duration > 30 ? 10 : 5;
     for (let t = 0; t <= duration; t += interval) {
       const x = (t / duration) * w;
       ctx.fillText(`${Math.floor(t / 60)}:${(t % 60).toString().padStart(2, "0")}`, x + 2, h - 4);
-      ctx.strokeStyle = "rgba(255,255,255,0.03)";
+      ctx.strokeStyle = "rgba(234,224,200,0.06)";
       ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
     }
   }, [duration, mistakes, pitchData]);
@@ -108,16 +108,16 @@ export default function WaveformViewer({ duration, mistakes, pitchData = [] }: W
   return (
     <div className="card p-5">
       <p className="section-label mb-3">Waveform Overview</p>
-      <canvas ref={canvasRef} className="w-full rounded-lg" style={{ height: "100px" }} />
+      <canvas ref={canvasRef} className="w-full rounded-lg border border-border-soft" style={{ height: "100px" }} />
       <div className="flex items-center gap-4 mt-2.5 text-[10px] text-text-muted">
         <span className="flex items-center gap-1">
-          <span className="w-2.5 h-2.5 rounded-sm" style={{ background: "rgba(212,168,67,0.3)" }} /> Low
+          <span className="w-2.5 h-2.5 rounded-sm" style={{ background: "#9BAA9A" }} /> Low
         </span>
         <span className="flex items-center gap-1">
-          <span className="w-2.5 h-2.5 rounded-sm" style={{ background: "rgba(212,168,67,0.5)" }} /> Medium
+          <span className="w-2.5 h-2.5 rounded-sm" style={{ background: "#EAE0C8" }} /> Medium
         </span>
         <span className="flex items-center gap-1">
-          <span className="w-2.5 h-2.5 rounded-sm" style={{ background: "rgba(192,57,43,0.5)" }} /> High
+          <span className="w-2.5 h-2.5 rounded-sm" style={{ background: "#B87979" }} /> High
         </span>
       </div>
     </div>

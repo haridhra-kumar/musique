@@ -201,9 +201,9 @@ export default function Dashboard() {
           </div>
           <button
             onClick={() => navigate("/upload?mode=record")}
-            className="w-full bg-[#1a1a1a] border border-[#2a2a2a] rounded-md py-2.5 text-[13px] text-text-soft flex items-center justify-center gap-2 transition-colors hover:bg-[#200000] hover:border-[#5a2020] hover:text-[#e08080] cursor-pointer"
+            className="w-full bg-[#202833] border border-border-hover rounded-md py-2.5 text-[13px] text-[#F3EBDD] flex items-center justify-center gap-2 transition-colors hover:bg-[#B87979]/15 hover:border-[#B87979] hover:text-[#DFACAC] cursor-pointer"
           >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#B87979" strokeWidth="1.7" strokeLinecap="round">
               <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
               <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
               <line x1="12" y1="19" x2="12" y2="23" />
@@ -253,7 +253,7 @@ export default function Dashboard() {
                 <span className="text-[13px] text-accent font-medium truncate">{last.file_name}</span>
               </div>
               <PitchGraph data={lastResult.pitch_data} mistakes={lastResult.mistakes} />
-              <Link to={`/results/${last.id}`} className="inline-block mt-3 text-[12px] text-accent hover:text-accent-hover transition-colors">
+              <Link to={`/results/${last.id}`} className="inline-block mt-3 text-[12px] text-[#9BAA9A] hover:text-[#EAE0C8] transition-colors">
                 View full analysis →
               </Link>
             </>
@@ -278,7 +278,7 @@ export default function Dashboard() {
               <div className="bk-bar">
                 <div
                   className="bk-bar-fill"
-                  style={{ width: `${c.score}%`, background: c.score >= 75 ? "#c9a84c" : c.score >= 55 ? "#8a7848" : "#6a4820" }}
+                  style={{ width: `${c.score}%`, background: c.score >= 75 ? "#9BAA9A" : c.score >= 55 ? "#EAE0C8" : "#B87979" }}
                 />
               </div>
             </div>
@@ -296,19 +296,19 @@ export default function Dashboard() {
                 <AreaChart data={sessionTrend} margin={{ top: 5, right: 5, left: -25, bottom: 0 }}>
                   <defs>
                     <linearGradient id="goldGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#c9a84c" stopOpacity={0.1} />
-                      <stop offset="100%" stopColor="#c9a84c" stopOpacity={0} />
+                      <stop offset="0%" stopColor="#9BAA9A" stopOpacity={0.28} />
+                      <stop offset="100%" stopColor="#9BAA9A" stopOpacity={0} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid stroke="#1a1a1a" />
-                  <XAxis dataKey="name" stroke="#1a1a1a" tick={{ fontSize: 11, fill: "#3a3530" }} />
-                  <YAxis domain={[50, 100]} stroke="#1a1a1a" tick={{ fontSize: 11, fill: "#3a3530" }} tickFormatter={(v) => `${v}%`} />
+                  <CartesianGrid stroke="#273241" />
+                  <XAxis dataKey="name" stroke="#2E3A4A" tick={{ fontSize: 11, fill: "#8E9AA8" }} />
+                  <YAxis domain={[50, 100]} stroke="#2E3A4A" tick={{ fontSize: 11, fill: "#8E9AA8" }} tickFormatter={(v) => `${v}%`} />
                   <Tooltip
-                    contentStyle={{ background: "#111", border: "1px solid #1e1e1e", borderRadius: "6px", color: "#e8e0d0", fontSize: "12px" }}
+                    contentStyle={{ background: "#171D25", border: "1px solid rgba(234,224,200,0.22)", borderRadius: "6px", color: "#F3EBDD", fontSize: "12px" }}
                     formatter={(v: number) => [`${v}%`, "Score"]}
                   />
-                  <Area type="monotone" dataKey="score" stroke="#c9a84c" strokeWidth={1.5} fill="url(#goldGrad)"
-                    dot={{ r: 3, fill: "#c9a84c", strokeWidth: 0 }} activeDot={{ r: 5, fill: "#c9a84c" }} />
+                  <Area type="monotone" dataKey="score" stroke="#9BAA9A" strokeWidth={1.8} fill="url(#goldGrad)"
+                    dot={{ r: 3, fill: "#EAE0C8", strokeWidth: 0 }} activeDot={{ r: 5, fill: "#9BAA9A" }} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>

@@ -21,9 +21,13 @@ export default function Login() {
       setAuth(res.data.access_token, res.data.user);
       navigate("/");
     } catch (err: unknown) {
-      const msg =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
-        "Login failed. Please try again.";
+      const axiosErr = err as { response?: { status?: number; data?: { detail?: string } } };
+      const detail = axiosErr?.response?.data?.detail;
+      const msg = detail
+        ? detail
+        : !axiosErr?.response || (axiosErr.response.status ?? 0) >= 500
+        ? "Cannot reach backend API (expected on http://localhost:8001). Make sure the backend server is running."
+        : "Login failed. Please try again.";
       setError(msg);
     } finally {
       setLoading(false);
@@ -33,13 +37,13 @@ export default function Login() {
   return (
     <div className="min-h-screen flex flex-col bg-bg-primary">
       {/* Topbar */}
-      <header className="h-14 border-b border-border px-6 md:px-8 flex items-center justify-between shrink-0">
+      <header className="h-14 bg-[#171D25] border-b border-border px-6 md:px-8 flex items-center justify-between shrink-0">
         <span className="logo-serif text-lg">
           musique<span>.</span>
         </span>
         <Link
           to="/register"
-          className="text-[13px] text-text-dim hover:text-accent transition-colors"
+          className="text-[13px] text-text-dim hover:text-[#9BAA9A] transition-colors"
         >
           Create account
         </Link>
@@ -63,14 +67,15 @@ export default function Login() {
           >
             <polyline
               fill="none"
-              stroke="#2a2520"
-              strokeWidth="1.5"
+              stroke="#B87979"
+              strokeWidth="1.4"
+              strokeDasharray="4 3"
               points="0,20 25,12 50,22 75,10 100,24 125,15 150,20 175,8 200,26 225,16 250,20 275,11 300,25 325,16 350,22 380,14"
             />
             <polyline
               fill="none"
-              stroke="#c9a84c"
-              strokeWidth="1.5"
+              stroke="#9BAA9A"
+              strokeWidth="1.8"
               points="0,22 25,14 50,24 75,12 100,26 125,17 150,23 175,10 200,28 225,18 250,22 275,13 300,27 325,18 350,24 380,16"
             />
           </svg>
@@ -84,11 +89,10 @@ export default function Login() {
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              className="mb-4 px-3 py-2.5 rounded-md text-[13px]"
+              className="mb-4 px-3 py-2.5 rounded-md text-[13px] text-[#DFACAC]"
               style={{
-                background: "rgba(224,96,64,0.06)",
-                border: "1px solid rgba(224,96,64,0.25)",
-                color: "#e06040",
+                background: "rgba(184,121,121,0.18)",
+                border: "1px solid #B87979",
               }}
             >
               {error}

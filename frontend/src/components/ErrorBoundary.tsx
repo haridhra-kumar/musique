@@ -27,7 +27,7 @@ export default class ErrorBoundary extends Component<Props, State> {
       return (
         <div className="min-h-screen flex items-center justify-center p-6 bg-bg-primary">
           <div className="max-w-lg w-full card">
-            <p className="card-title" style={{ color: "#e06040" }}>Something went wrong</p>
+            <p className="card-title !text-error">Something went wrong</p>
             <p className="text-[13px] text-text-secondary mb-3">
               {this.state.error.message || String(this.state.error)}
             </p>

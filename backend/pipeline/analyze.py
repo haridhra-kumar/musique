@@ -116,6 +116,7 @@ def analyze(audio_path: str) -> dict:
         "feedback_musician": fb["feedback_musician"],
         "processing_time_seconds": round(elapsed, 2),
         "pitch_data": _summarize_pitch(frames_as_dicts),
+        "waveform_data": _summarize_waveform(y, sr, trim_offset=load_result.trim_offset),
         "rhythm_data": {
             "tempo": rhythm.tempo,
             "beat_count": len(rhythm.beat_times),
@@ -138,4 +139,38 @@ def _summarize_pitch(frames: list[dict]) -> list[dict]:
         }
         for i, f in enumerate(frames) if i % step == 0
     ]
+
+
+def _summarize_waveform(y, sr: int, trim_offset: float = 0.0, num_bins: int = 160) -> list[dict]:
+    """Return normalized RMS amplitude envelope bins for waveform comparison."""
+    import numpy as np
+
+    if y is None or len(y) == 0 or sr <= 0:
+        return []
+
+    n_samples = len(y)
+    bins = min(num_bins, max(16, n_samples // max(1, sr // 10)))
+    bin_size = max(1, n_samples // bins)
+    rms_vals: list[float] = []
+    times: list[float] = []
+
+    for i in range(bins):
+        start = i * bin_size
+        end = min(n_samples, start + bin_size)
+        if start >= n_samples:
+            break
+        chunk = y[start:end]
+        rms = float(np.sqrt(np.mean(chunk ** 2)))
+        rms_vals.append(rms)
+        times.append(round(trim_offset + (start / sr), 2))
+
+    peak = max(rms_vals) if rms_vals else 1.0
+    if peak <= 1e-9:
+        peak = 1.0
+
+    return [
+        {"time": t, "amp": round(v / peak, 4)}
+        for t, v in zip(times, rms_vals)
+    ]
+
 

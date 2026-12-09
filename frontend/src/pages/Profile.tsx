@@ -50,62 +50,61 @@ export default function Profile() {
 
   const getPackGradient = (index: number): string => {
     const gradients = [
-      "linear-gradient(135deg, rgba(99, 102, 241, 0.15), rgba(99, 102, 241, 0.05))",
-      "linear-gradient(135deg, rgba(168, 85, 247, 0.15), rgba(168, 85, 247, 0.05))",
-      "linear-gradient(135deg, rgba(236, 72, 153, 0.15), rgba(236, 72, 153, 0.05))",
-      "linear-gradient(135deg, rgba(34, 211, 238, 0.15), rgba(34, 211, 238, 0.05))",
+      "linear-gradient(135deg, #202833, #171D25)",
+      "linear-gradient(135deg, rgba(155, 170, 154, 0.14), #171D25)",
+      "linear-gradient(135deg, rgba(184, 121, 121, 0.14), #171D25)",
+      "linear-gradient(135deg, rgba(234, 224, 200, 0.10), #171D25)",
     ];
     return gradients[index % gradients.length];
   };
 
   const getPackAccent = (index: number): string => {
-    const accents = ["#6366f1", "#a855f7", "#ec4899", "#22d3ee"];
+    const accents = ["#EAE0C8", "#9BAA9A", "#B87979", "#F3EBDD"];
     return accents[index % accents.length];
   };
 
   return (
     <motion.div variants={container} initial="hidden" animate="show" className="max-w-3xl mx-auto space-y-6">
       <motion.div variants={item}>
-        <h1 className="text-2xl md:text-3xl font-bold gradient-text">Your Profile</h1>
-        <p className="text-text-secondary mt-1">Manage your account and credits</p>
+        <h1 className="page-title">Your Profile</h1>
+        <p className="page-sub mt-1">Manage your account and credits</p>
       </motion.div>
 
       {/* Profile card */}
-      <motion.div variants={item} className="glass rounded-2xl p-6 md:p-8">
+      <motion.div variants={item} className="card p-6 md:p-8">
         <div className="flex items-start gap-5">
           <div
-            className="w-20 h-20 rounded-2xl flex items-center justify-center text-3xl font-bold shrink-0"
+            className="w-20 h-20 rounded-2xl flex items-center justify-center text-3xl font-bold shrink-0 text-[#171D25]"
             style={{
-              background: "linear-gradient(135deg, #6366f1, #a855f7)",
-              boxShadow: "0 8px 25px rgba(99, 102, 241, 0.3)",
+              background: "linear-gradient(135deg, #EAE0C8, #9BAA9A)",
             }}
           >
             {user?.name?.charAt(0).toUpperCase() || "U"}
           </div>
           <div className="flex-1">
-            <h2 className="text-xl font-bold">{user?.name || "User"}</h2>
-            <p className="text-text-secondary text-sm mt-0.5">{user?.email || ""}</p>
+            <h2 className="text-xl font-bold text-text-primary">{user?.name || "User"}</h2>
+            <p className="text-text-dim text-sm mt-0.5">{user?.email || ""}</p>
 
             <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="rounded-xl p-4" style={{ background: "rgba(99, 102, 241, 0.08)", border: "1px solid rgba(99, 102, 241, 0.15)" }}>
+              <div className="rounded-xl p-4 bg-[#202833] border border-border">
                 <div className="flex items-center gap-2 mb-1">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6366f1" strokeWidth="2">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#EAE0C8" strokeWidth="2">
                     <circle cx="12" cy="12" r="10" />
                     <path d="M12 6v12M15 9.5c-.8-.8-3.5-1.3-4.5 0s1 3 2 3.5 3 1 2 2.5-3.7.8-4.5 0" />
                   </svg>
                   <span className="text-xs text-text-muted">Credits Balance</span>
                 </div>
-                <p className="text-3xl font-bold text-accent-blue">{user?.credits ?? 0}</p>
+                <p className="text-3xl font-bold text-text-primary">{user?.credits ?? 0}</p>
               </div>
-              <div className="rounded-xl p-4" style={{ background: "rgba(168, 85, 247, 0.08)", border: "1px solid rgba(168, 85, 247, 0.15)" }}>
+              <div className="rounded-xl p-4 bg-[#202833] border border-[#9BAA9A]/35">
                 <div className="flex items-center gap-2 mb-1">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a855f7" strokeWidth="2">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9BAA9A" strokeWidth="2">
                     <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
                     <circle cx="12" cy="7" r="4" />
                   </svg>
                   <span className="text-xs text-text-muted">Account Status</span>
                 </div>
-                <p className="text-lg font-semibold text-accent-purple">Active</p>
+                <p className="text-lg font-semibold text-success">Active</p>
               </div>
             </div>
           </div>
@@ -196,11 +195,10 @@ export default function Profile() {
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            className="mt-4 p-3 rounded-xl text-sm text-center"
+            className="mt-4 p-3 rounded-xl text-sm text-center text-success"
             style={{
-              background: "rgba(34, 197, 94, 0.1)",
-              border: "1px solid rgba(34, 197, 94, 0.2)",
-              color: "#4ade80",
+              background: "rgba(155, 170, 154, 0.25)",
+              border: "1px solid #9BAA9A",
             }}
           >
             Credits purchased successfully! Your new balance: {user?.credits ?? 0}
@@ -211,11 +209,10 @@ export default function Profile() {
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            className="mt-4 p-3 rounded-xl text-sm text-center"
+            className="mt-4 p-3 rounded-xl text-sm text-center text-error"
             style={{
-              background: "rgba(239, 68, 68, 0.1)",
-              border: "1px solid rgba(239, 68, 68, 0.2)",
-              color: "#fca5a5",
+              background: "rgba(184, 121, 121, 0.18)",
+              border: "1px solid #B87979",
             }}
           >
             Purchase failed. Please try again.

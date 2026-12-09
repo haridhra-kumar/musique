@@ -35,15 +35,15 @@ except Exception:
     pass
 
 # 3. Allow copy=None in np.array for SciPy 1.15+ running on NumPy 1.x
-_orig_array = np.array
+if int(np.__version__.split(".")[0]) < 2:
+    _orig_array = np.array
 
+    def _compat_array(*args, **kwargs):
+        if "copy" in kwargs and kwargs["copy"] is None:
+            kwargs.pop("copy")
+        return _orig_array(*args, **kwargs)
 
-def _compat_array(*args, **kwargs):
-    if kwargs.get("copy") is None:
-        kwargs["copy"] = False
-    return _orig_array(*args, **kwargs)
+    np.array = _compat_array
 
-
-np.array = _compat_array
 warnings.filterwarnings("ignore", category=FutureWarning, module="numpy")
 warnings.filterwarnings("ignore", category=UserWarning, message=".*NumPy version.*")

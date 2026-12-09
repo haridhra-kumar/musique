@@ -14,16 +14,16 @@ interface MistakeTimelineProps {
 }
 
 const typeColors: Record<string, { bg: string; text: string; border: string }> = {
-  pitch: { bg: "rgba(201,168,76,0.1)", text: "#c9a84c", border: "rgba(201,168,76,0.18)" },
-  rhythm: { bg: "rgba(138,120,72,0.1)", text: "#8a7848", border: "rgba(138,120,72,0.18)" },
-  tempo: { bg: "rgba(138,104,48,0.1)", text: "#8a6830", border: "rgba(138,104,48,0.18)" },
-  unclear: { bg: "rgba(90,82,72,0.1)", text: "#7a7268", border: "rgba(90,82,72,0.18)" },
+  pitch: { bg: "rgba(234,224,200,0.12)", text: "#EAE0C8", border: "rgba(234,224,200,0.28)" },
+  rhythm: { bg: "rgba(155,170,154,0.14)", text: "#9BAA9A", border: "rgba(155,170,154,0.32)" },
+  tempo: { bg: "rgba(105,117,131,0.18)", text: "#F3EBDD", border: "rgba(105,117,131,0.38)" },
+  unclear: { bg: "rgba(105,117,131,0.12)", text: "#8E9AA8", border: "rgba(105,117,131,0.28)" },
 };
 
 const severityConfig: Record<string, { label: string; color: string; bg: string }> = {
-  low: { label: "Low", color: "#7a8a5a", bg: "rgba(122,138,90,0.1)" },
-  medium: { label: "Medium", color: "#c9a84c", bg: "rgba(201,168,76,0.1)" },
-  high: { label: "High", color: "#e06040", bg: "rgba(224,96,64,0.1)" },
+  low: { label: "Low", color: "#9BAA9A", bg: "rgba(155,170,154,0.18)" },
+  medium: { label: "Medium", color: "#EAE0C8", bg: "rgba(234,224,200,0.14)" },
+  high: { label: "High", color: "#DFACAC", bg: "rgba(184,121,121,0.24)" },
 };
 
 export default function MistakeTimeline({ mistakes }: MistakeTimelineProps) {
@@ -32,7 +32,7 @@ export default function MistakeTimeline({ mistakes }: MistakeTimelineProps) {
       <div className="card h-full">
         <p className="card-title">Detected issues</p>
         <div className="flex flex-col items-center justify-center py-8 text-center">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#c9a84c" strokeWidth="1.8" className="mb-3">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#9BAA9A" strokeWidth="1.8" className="mb-3">
             <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" />
           </svg>
           <p className="text-[13px] text-text-secondary">No issues detected</p>

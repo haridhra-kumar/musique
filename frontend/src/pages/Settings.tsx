@@ -60,7 +60,7 @@ export default function Settings() {
             </div>
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-3 mt-5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-5">
           <div className="metric !p-3.5">
             <p className="metric-label">Credits</p>
             <p className="metric-val gold !text-[22px]">{user?.credits ?? 0}</p>
@@ -68,6 +68,13 @@ export default function Settings() {
           <div className="metric !p-3.5">
             <p className="metric-label">Plan</p>
             <p className="metric-val !text-[22px] capitalize">{user?.plan_type ?? "Free"}</p>
+          </div>
+          <div className="metric !p-3.5 col-span-2 sm:col-span-1">
+            <p className="metric-label">Role</p>
+            <p className="metric-val !text-[18px] capitalize">{(user?.role || "student").replace("_", " ")}</p>
+            {user?.organisation_name && (
+              <p className="metric-delta neutral truncate">{user.organisation_name}</p>
+            )}
           </div>
         </div>
       </motion.div>
@@ -79,7 +86,7 @@ export default function Settings() {
 
         {packsLoading ? (
           <div className="grid sm:grid-cols-2 gap-3">
-            {[1, 2, 3, 4].map((i) => <div key={i} className="rounded-md h-24 animate-pulse bg-[#141414]" />)}
+            {[1, 2, 3, 4].map((i) => <div key={i} className="rounded-md h-24 animate-pulse bg-[#202833]" />)}
           </div>
         ) : packs.length === 0 ? (
           <p className="text-[13px] text-text-dim text-center py-6">No packs available</p>

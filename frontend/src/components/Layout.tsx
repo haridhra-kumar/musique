@@ -2,18 +2,47 @@ import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { useAuthStore } from "../stores/auth";
 import { useEffect, useState } from "react";
-import { userApi } from "../lib/api";
+import { authApi, userApi } from "../lib/api";
+import type { UserRole } from "../types/education";
 
-const navItems = [
-  { to: "/", label: "Dashboard", icon: "dashboard" },
-  { to: "/upload", label: "New session", icon: "session" },
-  { to: "/history", label: "History", icon: "history" },
-  { to: "/progress", label: "Progress", icon: "progress" },
-  { to: "/settings", label: "Settings", icon: "settings" },
-];
+interface NavItem {
+  to: string;
+  label: string;
+  icon: string;
+}
+
+const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
+  teacher: [
+    { to: "/", label: "Home", icon: "home" },
+    { to: "/classes", label: "Classes", icon: "classes" },
+    { to: "/assignments", label: "Assignments", icon: "assignments" },
+    { to: "/reviews", label: "Reviews", icon: "reviews" },
+    { to: "/profile", label: "Profile", icon: "profile" },
+  ],
+  student: [
+    { to: "/", label: "Home", icon: "home" },
+    { to: "/assignments", label: "Assignments", icon: "assignments" },
+    { to: "/recordings", label: "My Recordings", icon: "recordings" },
+    { to: "/classes", label: "Classes", icon: "classes" },
+    { to: "/profile", label: "Profile", icon: "profile" },
+  ],
+  org_admin: [
+    { to: "/", label: "Dashboard", icon: "home" },
+    { to: "/org/teachers", label: "Teachers", icon: "teachers" },
+    { to: "/org/students", label: "Students", icon: "students" },
+    { to: "/classes", label: "Classes", icon: "classes" },
+    { to: "/org/settings", label: "Organisation Settings", icon: "settings" },
+  ],
+};
+
+const ROLE_LABEL: Record<UserRole, string> = {
+  teacher: "Teacher",
+  student: "Student",
+  org_admin: "Org Admin",
+};
 
 const icons: Record<string, JSX.Element> = {
-  dashboard: (
+  home: (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
       <rect x="3" y="3" width="7" height="7" rx="1.5" />
       <rect x="14" y="3" width="7" height="7" rx="1.5" />
@@ -21,23 +50,50 @@ const icons: Record<string, JSX.Element> = {
       <rect x="14" y="14" width="7" height="7" rx="1.5" />
     </svg>
   ),
-  session: (
+  classes: (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 3v12" />
-      <path d="M7 8l5-5 5 5" />
-      <path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" />
+      <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+      <circle cx="9" cy="7" r="4" />
+      <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+      <path d="M16 3.13a4 4 0 0 1 0 7.75" />
     </svg>
   ),
-  history: (
+  assignments: (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="9" />
-      <polyline points="12 7 12 12 15.5 13.5" />
+      <path d="M9 18V5l12-2v13" />
+      <circle cx="6" cy="18" r="3" />
+      <circle cx="18" cy="16" r="3" />
     </svg>
   ),
-  progress: (
+  reviews: (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M3 17l6-6 4 4 8-8" />
-      <path d="M15 7h6v6" />
+      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+    </svg>
+  ),
+  recordings: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+      <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+      <line x1="12" y1="19" x2="12" y2="23" />
+    </svg>
+  ),
+  teachers: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+      <circle cx="12" cy="7" r="4" />
+    </svg>
+  ),
+  students: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+      <circle cx="9" cy="7" r="4" />
+      <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+    </svg>
+  ),
+  profile: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="8" r="4" />
+      <path d="M6 21v-2a6 6 0 0 1 12 0v2" />
     </svg>
   ),
   settings: (
@@ -68,20 +124,42 @@ function timeAgo(iso: string): string {
 }
 
 export default function Layout() {
-  const { user, logout } = useAuthStore();
+  const { user, setUser, logout } = useAuthStore();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [lastSession, setLastSession] = useState<LastSession | null>(null);
+  const [pendingCount, setPendingCount] = useState<number>(0);
+
+  const role: UserRole = (user?.role as UserRole) || "student";
+  const navItems = NAV_BY_ROLE[role] || NAV_BY_ROLE.student;
 
   useEffect(() => {
-    userApi
-      .history()
-      .then((res) => {
-        const done = (res.data as LastSession[]).filter((s) => s.overall_score != null);
-        if (done.length > 0) setLastSession(done[0]);
-      })
-      .catch(() => {});
-  }, []);
+    authApi.me().then((res) => setUser(res.data)).catch(() => {});
+    if (role === "student") {
+      userApi
+        .history()
+        .then((res) => {
+          const done = (res.data as LastSession[]).filter((s) => s.overall_score != null);
+          if (done.length > 0) setLastSession(done[0]);
+        })
+        .catch(() => {});
+      import("../lib/api").then(({ assignmentsApi }) =>
+        assignmentsApi
+          .studentDashboard()
+          .then((res) => setPendingCount(res.data?.pending_submissions_count ?? 0))
+          .catch(() => {})
+      );
+    } else if (role === "teacher") {
+      import("../lib/api").then(({ assignmentsApi }) =>
+        assignmentsApi
+          .teacherDashboard()
+          .then((res) => setPendingCount(res.data?.pending_submissions_count ?? 0))
+          .catch(() => {})
+      );
+    } else {
+      setPendingCount(0);
+    }
+  }, [setUser, role]);
 
   const handleLogout = () => {
     logout();
@@ -91,35 +169,75 @@ export default function Layout() {
   const sidebarNav = (onClickItem?: () => void) => (
     <>
       <div className="px-4 mb-6">
-        <p className="nav-label">Menu</p>
-        {navItems.map((item) => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            end={item.to === "/"}
-            onClick={onClickItem}
-            className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}
-          >
-            {icons[item.icon]}
-            {item.label}
-          </NavLink>
-        ))}
+        <p className="nav-label">{ROLE_LABEL[role]}</p>
+        {navItems.map((item) => {
+          const badge =
+            (role === "teacher" && item.to === "/reviews" && pendingCount > 0) ||
+            (role === "student" && item.to === "/assignments" && pendingCount > 0)
+              ? pendingCount
+              : 0;
+          return (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.to === "/"}
+              onClick={onClickItem}
+              className={({ isActive }) => `nav-item justify-between ${isActive ? "active" : ""}`}
+            >
+              <span className="flex items-center gap-2.5">
+                {icons[item.icon]}
+                {item.label}
+              </span>
+              {badge > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-[#B87979] text-[#171D25] tabular-nums">
+                  {badge}
+                </span>
+              )}
+            </NavLink>
+          );
+        })}
       </div>
 
-      {lastSession && (
-        <div className="mt-auto px-4 pt-6 border-t border-[#1a1a1a]">
-          <p className="nav-label mb-3">Last session</p>
-          <div className="px-3">
-            <p className="text-[12px] text-text-soft mb-1 truncate">{lastSession.file_name}</p>
-            <p className="text-[11px] text-text-faint mb-2.5">{timeAgo(lastSession.created_at)}</p>
+      {user?.organisation_name && (
+        <div className="px-4 mb-6">
+          <div className="rounded-md border border-[#D4C8AF] bg-[#F3EBDD] px-3 py-2.5">
+            <p className="text-[10px] uppercase tracking-wider text-[#697583] font-semibold">Music Studio</p>
+            <p className="text-[12px] text-[#202833] font-medium truncate mt-0.5">{user.organisation_name}</p>
+          </div>
+        </div>
+      )}
+
+      {role === "student" && lastSession && (
+        <div className="mt-auto px-4 pt-6 border-t border-[#D4C8AF]">
+          <p className="nav-label mb-3">Last practice</p>
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => {
+              onClickItem?.();
+              navigate(`/results/${lastSession.id}`);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onClickItem?.();
+                navigate(`/results/${lastSession.id}`);
+              }
+            }}
+            className="px-3 py-2 cursor-pointer group rounded-md bg-[#F3EBDD]/70 hover:bg-[#F3EBDD] transition-colors"
+          >
+            <p className="text-[12px] text-[#202833] font-medium group-hover:text-[#171D25] transition-colors mb-1 truncate">
+              {lastSession.file_name}
+            </p>
+            <p className="text-[11px] text-[#697583] mb-2.5">{timeAgo(lastSession.created_at)}</p>
             <div className="flex items-center gap-2">
-              <div className="flex-1 h-1 bg-[#1a1a1a] rounded-sm overflow-hidden">
+              <div className="flex-1 h-1.5 bg-[#D4C8AF] rounded-sm overflow-hidden">
                 <div
-                  className="h-full bg-accent rounded-sm"
+                  className="h-full bg-[#9BAA9A] rounded-sm"
                   style={{ width: `${Math.round(lastSession.overall_score ?? 0)}%` }}
                 />
               </div>
-              <span className="text-[12px] text-accent font-medium">
+              <span className="text-[12px] text-[#202833] font-semibold">
                 {Math.round(lastSession.overall_score ?? 0)}%
               </span>
             </div>
@@ -132,11 +250,14 @@ export default function Layout() {
   return (
     <div className="min-h-screen bg-bg-primary">
       {/* Topbar */}
-      <header className="h-14 bg-bg-primary border-b border-border px-4 md:px-8 flex items-center justify-between sticky top-0 z-40">
+      <header className="h-14 bg-[#171D25] border-b border-border px-4 md:px-8 flex items-center justify-between sticky top-0 z-40">
         <div className="flex items-center gap-3">
           <button
+            type="button"
+            aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
+            aria-expanded={mobileOpen}
             onClick={() => setMobileOpen(!mobileOpen)}
-            className="lg:hidden p-1.5 text-text-dim hover:text-text-secondary transition-colors"
+            className="lg:hidden p-1.5 text-text-dim hover:text-text-primary transition-colors cursor-pointer"
           >
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
               {mobileOpen ? (
@@ -153,14 +274,24 @@ export default function Layout() {
           <NavLink to="/" className="logo-serif text-lg">
             musique<span>.</span>
           </NavLink>
+          {user?.organisation_name && (
+            <span className="hidden md:inline-block ml-2 text-[10px] font-medium px-2.5 py-0.5 rounded-full bg-[#9BAA9A]/15 text-[#9BAA9A] border border-[#9BAA9A]/35">
+              {user.organisation_name}
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-2.5">
-          <span className="hidden sm:block text-[13px] text-text-dim">{user?.name || "User"}</span>
-          <div className="avatar-pill">{user?.name?.charAt(0).toUpperCase() || "U"}</div>
+          <span className="hidden sm:inline-block text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-[#F3EBDD]/10 text-[#F3EBDD] border border-border">
+            {ROLE_LABEL[role]}
+          </span>
+          <span className="hidden sm:block text-[13px] text-[#EAE0C8]">{user?.name || "User"}</span>
+          <div className="avatar-pill" aria-hidden="true">{user?.name?.charAt(0).toUpperCase() || "U"}</div>
           <button
+            type="button"
             onClick={handleLogout}
+            aria-label="Sign out"
             title="Sign out"
-            className="ml-1 p-1.5 text-text-faint hover:text-error transition-colors"
+            className="ml-1 p-1.5 text-[#697583] hover:text-[#B87979] transition-colors cursor-pointer"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
               <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
@@ -178,7 +309,7 @@ export default function Layout() {
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: "auto" }}
             exit={{ opacity: 0, height: 0 }}
-            className="lg:hidden border-b border-border bg-bg-sidebar overflow-hidden sticky top-14 z-30"
+            className="lg:hidden border-b border-[#D4C8AF] bg-bg-sidebar overflow-hidden sticky top-14 z-30"
           >
             <nav className="py-4 flex flex-col">{sidebarNav(() => setMobileOpen(false))}</nav>
           </motion.div>
@@ -187,7 +318,7 @@ export default function Layout() {
 
       {/* Sidebar + content */}
       <div className="grid grid-cols-1 lg:grid-cols-[220px_1fr] min-h-[calc(100vh-56px)]">
-        <aside className="hidden lg:flex flex-col border-r border-[#1a1a1a] bg-bg-sidebar py-6 pb-8">
+        <aside className="hidden lg:flex flex-col border-r border-[#D4C8AF] bg-bg-sidebar py-6 pb-8">
           {sidebarNav()}
         </aside>
 

@@ -39,7 +39,7 @@ export default function Results() {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
         <motion.div className="text-center" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-          <svg className="w-6 h-6 animate-spin mx-auto mb-3" viewBox="0 0 24 24" fill="none" style={{ color: "#c9a84c" }}>
+          <svg className="w-6 h-6 animate-spin mx-auto mb-3 text-accent" viewBox="0 0 24 24" fill="none">
             <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2.5" opacity="0.2" />
             <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
           </svg>
@@ -53,7 +53,7 @@ export default function Results() {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
         <div className="text-center">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#e06040" strokeWidth="1.7" className="mx-auto mb-3">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#B87979" strokeWidth="1.7" className="mx-auto mb-3">
             <circle cx="12" cy="12" r="10" /><line x1="15" y1="9" x2="9" y2="15" /><line x1="9" y1="9" x2="15" y2="15" />
           </svg>
           <p className="text-text-dim text-[13px] mb-4">Could not load results</p>
@@ -96,13 +96,13 @@ export default function Results() {
       {/* Quality warning */}
       {result.quality_warning && (
         <motion.div variants={fadeIn} className="rounded-md px-3.5 py-3 flex items-start gap-2.5 mb-5"
-          style={{ background: "rgba(201,168,76,0.05)", border: "1px solid rgba(201,168,76,0.15)" }}>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#c9a84c" strokeWidth="1.8" className="shrink-0 mt-0.5">
+          style={{ background: "rgba(184,121,121,0.16)", border: "1px solid #B87979" }}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#B87979" strokeWidth="1.8" className="shrink-0 mt-0.5">
             <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
             <line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" />
           </svg>
           <div>
-            <p className="text-[12px] text-accent">Low audio quality</p>
+            <p className="text-[12px] text-[#DFACAC] font-medium">Low audio quality</p>
             <p className="text-[11px] text-text-dim mt-0.5">SNR {result.snr_db != null ? result.snr_db.toFixed(1) : "--"} dB — record in a quieter space for better accuracy.</p>
           </div>
         </motion.div>
@@ -124,7 +124,7 @@ export default function Results() {
               <div className="bk-bar">
                 <div className="bk-bar-fill" style={{
                   width: `${cat.score}%`,
-                  background: cat.score >= 75 ? "#c9a84c" : cat.score >= 55 ? "#8a7848" : "#6a4820",
+                  background: cat.score >= 75 ? "#9BAA9A" : cat.score >= 55 ? "#EAE0C8" : "#B87979",
                 }} />
               </div>
             </div>

@@ -115,7 +115,7 @@ export default function AudioRecorder({ onRecordingComplete }: AudioRecorderProp
   if (state === "denied") {
     return (
       <div className="card !p-8 text-center">
-        <p className="text-[13px]" style={{ color: "#e06040" }}>
+        <p className="text-[13px] text-error font-medium">
           Microphone access was denied.
         </p>
         <p className="text-[12px] text-text-faint mt-1 mb-4">
@@ -129,55 +129,73 @@ export default function AudioRecorder({ onRecordingComplete }: AudioRecorderProp
   }
 
   return (
-    <div className="card !p-8 text-center">
+    <div className="card !p-6 sm:!p-8 text-center">
+      <div className="flex items-center justify-center mb-4">
+        <span
+          className="h-badge"
+          style={
+            state === "recording"
+              ? { background: "rgba(184,121,121,0.22)", color: "#DFACAC", borderColor: "#B87979" }
+              : state === "recorded"
+              ? { background: "rgba(155,170,154,0.2)", color: "#9BAA9A", borderColor: "rgba(155,170,154,0.45)" }
+              : undefined
+          }
+        >
+          {state === "idle" && "Ready to record"}
+          {state === "recording" && "● Recording live"}
+          {state === "recorded" && "✓ Recording ready to preview"}
+        </span>
+      </div>
+
       {state === "idle" && (
         <>
           <button
+            type="button"
+            aria-label="Start recording"
             onClick={startRecording}
-            className="mx-auto flex items-center justify-center w-16 h-16 rounded-full transition-colors cursor-pointer"
-            style={{ background: "var(--color-accent, #c9a84c)" }}
+            className="mx-auto flex items-center justify-center w-16 h-16 rounded-full transition-colors cursor-pointer bg-[#EAE0C8] hover:bg-[#F3EBDD]"
           >
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0b0b0b" strokeWidth="2">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#171D25" strokeWidth="2">
               <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
               <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
               <line x1="12" y1="19" x2="12" y2="23" />
             </svg>
           </button>
-          <p className="text-[13px] text-text-soft mt-4">Tap to start recording</p>
-          <p className="text-[12px] text-text-faint mt-1">Sing directly from your microphone</p>
+          <p className="text-[13px] text-text-secondary mt-4">Tap to start recording</p>
+          <p className="text-[12px] text-text-faint mt-1">Sing or play directly into your microphone (up to 5 min)</p>
         </>
       )}
 
       {state === "recording" && (
         <>
           <motion.button
+            type="button"
+            aria-label="Stop recording"
             onClick={stopRecording}
             className="mx-auto flex items-center justify-center w-16 h-16 rounded-full cursor-pointer"
-            style={{ background: "#e06040" }}
+            style={{ background: "#B87979" }}
             animate={{ scale: [1, 1.06, 1] }}
             transition={{ duration: 1.2, repeat: Infinity }}
           >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="#fff">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="#F3EBDD">
               <rect x="6" y="6" width="12" height="12" rx="2" />
             </svg>
           </motion.button>
-          <p className="text-[15px] text-text-secondary mt-4 font-medium tabular-nums">
+          <p className="text-[16px] text-text-primary mt-4 font-medium tabular-nums">
             {formatTime(seconds)}
           </p>
-          <p className="text-[12px] text-text-faint mt-1">Recording… tap to stop</p>
+          <p className="text-[12px] text-text-dim mt-1">Recording in progress… tap the stop button when finished</p>
         </>
       )}
 
       {state === "recorded" && audioUrl && (
         <>
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#c9a84c" strokeWidth="2" className="mx-auto mb-3">
-            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-            <polyline points="22 4 12 14.01 9 11.01" />
-          </svg>
-          <p className="text-[13px] text-text-secondary mb-1">Recording captured ({formatTime(seconds)})</p>
+          <p className="text-[13px] text-text-secondary mb-1">
+            Captured {formatTime(seconds)} — listen back before submitting
+          </p>
           <audio controls src={audioUrl} className="w-full mt-3 mb-4" />
-          <button onClick={reRecord} className="btn-secondary">
-            Record again
+          <button type="button" onClick={reRecord} className="btn-secondary">
+            Discard &amp; record again
           </button>
         </>
       )}

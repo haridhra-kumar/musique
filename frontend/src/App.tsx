@@ -5,12 +5,22 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import ErrorBoundary from "./components/ErrorBoundary";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
-import Dashboard from "./pages/Dashboard";
+import HomePage from "./pages/HomePage";
 import Upload from "./pages/Upload";
 import Results from "./pages/Results";
 import History from "./pages/History";
 import Progress from "./pages/Progress";
 import Settings from "./pages/Settings";
+import MyRecordings from "./pages/MyRecordings";
+import ClassesPage from "./pages/ClassesPage";
+import ClassDetailPage from "./pages/ClassDetailPage";
+import AssignmentsPage from "./pages/AssignmentsPage";
+import CreateAssignmentPage from "./pages/CreateAssignmentPage";
+import AssignmentDetailPage from "./pages/AssignmentDetailPage";
+import ReviewsQueuePage from "./pages/ReviewsQueuePage";
+import SubmissionReviewPage from "./pages/SubmissionReviewPage";
+import OrgMembersPage from "./pages/OrgMembersPage";
+import OrgSettingsPage from "./pages/OrgSettingsPage";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -37,15 +47,39 @@ export default function App() {
               </ProtectedRoute>
             }
           >
-            <Route path="/" element={<ErrorBoundary><Dashboard /></ErrorBoundary>} />
+            {/* Role-aware Home */}
+            <Route path="/" element={<ErrorBoundary><HomePage /></ErrorBoundary>} />
+
+            {/* Personal Musique practice routes (always preserved) */}
             <Route path="/upload" element={<ErrorBoundary><Upload /></ErrorBoundary>} />
             <Route path="/results/:jobId" element={<ErrorBoundary><Results /></ErrorBoundary>} />
             <Route path="/history" element={<ErrorBoundary><History /></ErrorBoundary>} />
+            <Route path="/recordings" element={<ErrorBoundary><MyRecordings /></ErrorBoundary>} />
             <Route path="/progress" element={<ErrorBoundary><Progress /></ErrorBoundary>} />
             <Route path="/settings" element={<ErrorBoundary><Settings /></ErrorBoundary>} />
+            <Route path="/profile" element={<ErrorBoundary><Settings /></ErrorBoundary>} />
+
+            {/* Classes & Groups */}
+            <Route path="/classes" element={<ErrorBoundary><ClassesPage /></ErrorBoundary>} />
+            <Route path="/classes/:classId" element={<ErrorBoundary><ClassDetailPage /></ErrorBoundary>} />
+
+            {/* Assignments */}
+            <Route path="/assignments" element={<ErrorBoundary><AssignmentsPage /></ErrorBoundary>} />
+            <Route path="/assignments/new" element={<ErrorBoundary><CreateAssignmentPage /></ErrorBoundary>} />
+            <Route path="/assignments/:assignmentId" element={<ErrorBoundary><AssignmentDetailPage /></ErrorBoundary>} />
+            <Route path="/assignments/:assignmentId/edit" element={<ErrorBoundary><CreateAssignmentPage /></ErrorBoundary>} />
+
+            {/* Submissions & Reviews */}
+            <Route path="/reviews" element={<ErrorBoundary><ReviewsQueuePage /></ErrorBoundary>} />
+            <Route path="/reviews/:submissionId" element={<ErrorBoundary><SubmissionReviewPage /></ErrorBoundary>} />
+            <Route path="/submissions/:submissionId" element={<ErrorBoundary><SubmissionReviewPage /></ErrorBoundary>} />
+
+            {/* Organisation Admin */}
+            <Route path="/org/teachers" element={<ErrorBoundary><OrgMembersPage mode="teachers" /></ErrorBoundary>} />
+            <Route path="/org/students" element={<ErrorBoundary><OrgMembersPage mode="students" /></ErrorBoundary>} />
+            <Route path="/org/settings" element={<ErrorBoundary><OrgSettingsPage /></ErrorBoundary>} />
           </Route>
 
-          <Route path="/profile" element={<Navigate to="/settings" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>

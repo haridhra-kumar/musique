@@ -68,15 +68,15 @@ export default function PitchGraph({ data, mistakes = [] }: PitchGraphProps) {
         <p className="card-title !mb-0">Timestamped pitch map</p>
         <div className="flex items-center gap-4 text-[11px] text-text-muted">
           <span className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full" style={{ background: "#c9a84c" }} />
+            <span className="w-2 h-2 rounded-full" style={{ background: "#EAE0C8" }} />
             Your voice
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full" style={{ background: "#2a2520" }} />
+            <span className="w-2 h-2 rounded-full" style={{ background: "#697583" }} />
             Reference notes
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="w-4 h-1.5 rounded-sm" style={{ background: "#8a3020" }} />
+            <span className="w-4 h-1.5 rounded-sm" style={{ background: "#B87979" }} />
             Drift zone
           </span>
         </div>
@@ -84,34 +84,34 @@ export default function PitchGraph({ data, mistakes = [] }: PitchGraphProps) {
       <div className="h-[340px] md:h-[440px]">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={chartData} margin={{ top: 10, right: 16, left: 4, bottom: 8 }}>
-            <CartesianGrid stroke="#1a1a1a" />
-            <XAxis dataKey="time" tickFormatter={formatTime} stroke="#1a1a1a"
-              tick={{ fontSize: 11, fill: "#3a3530" }} axisLine={{ stroke: "#1a1a1a" }} minTickGap={30} />
-            <YAxis domain={[minFreq, maxFreq]} stroke="#1a1a1a"
-              tick={{ fontSize: 11, fill: "#3a3530" }} axisLine={{ stroke: "#1a1a1a" }}
+            <CartesianGrid stroke="#273241" />
+            <XAxis dataKey="time" tickFormatter={formatTime} stroke="#2E3A4A"
+              tick={{ fontSize: 11, fill: "#8E9AA8" }} axisLine={{ stroke: "#2E3A4A" }} minTickGap={30} />
+            <YAxis domain={[minFreq, maxFreq]} stroke="#2E3A4A"
+              tick={{ fontSize: 11, fill: "#8E9AA8" }} axisLine={{ stroke: "#2E3A4A" }}
               tickFormatter={(v: number) => `${Math.round(v)}Hz`} width={52} />
             <Tooltip contentStyle={{
-              background: "#111", border: "1px solid #1e1e1e", borderRadius: "6px", color: "#e8e0d0", fontSize: "11px",
+              background: "#171D25", border: "1px solid rgba(234,224,200,0.22)", borderRadius: "6px", color: "#F3EBDD", fontSize: "11px",
             }} formatter={(value: unknown, name: string) => {
               if (name === "freq" && typeof value === "number") return [`${Math.round(value)} Hz`, "Frequency"];
               return [String(value ?? ""), name];
             }} labelFormatter={(label: number) => formatTime(label)} />
             {refNotes.map(([note, freq]) => (
-              <ReferenceLine key={note} y={freq} stroke="#2a2520" strokeDasharray="4 4"
-                label={{ value: note, position: "left", fill: "#3a3530", fontSize: 9 }} />
+              <ReferenceLine key={note} y={freq} stroke="#697583" strokeDasharray="4 4" strokeOpacity={0.5}
+                label={{ value: note, position: "left", fill: "#8E9AA8", fontSize: 9 }} />
             ))}
             {pitchMistakes.map((m, i) => (
               <ReferenceArea
                 key={`drift-${i}`}
                 x1={m.time_seconds - bandHalf}
                 x2={m.time_seconds + bandHalf}
-                fill="#8a3020"
+                fill="#B87979"
                 fillOpacity={m.severity === "high" ? 0.28 : 0.16}
-                stroke="#e06040"
-                strokeOpacity={0.25}
+                stroke="#B87979"
+                strokeOpacity={0.45}
               />
             ))}
-            <Line type="monotone" dataKey="freq" stroke="#c9a84c" strokeWidth={1.5}
+            <Line type="monotone" dataKey="freq" stroke="#EAE0C8" strokeWidth={1.7}
               dot={false} connectNulls={false} animationDuration={2000} />
           </LineChart>
         </ResponsiveContainer>

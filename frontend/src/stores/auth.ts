@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import type { UserRole } from "../types/education";
 
 export interface User {
   id: string;
@@ -7,6 +8,9 @@ export interface User {
   name: string;
   credits: number;
   plan_type?: string;
+  role: UserRole;
+  organisation_id?: string | null;
+  organisation_name?: string | null;
   created_at?: string;
 }
 
