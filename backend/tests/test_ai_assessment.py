@@ -476,3 +476,269 @@ async def test_role_scoped_assessment_and_dashboards(client):
     assert len(cards) == 1
     assert cards[0]["needs_attention"] is True
     assert cards[0]["ai_assessment"]["teacher_insights"]["attention_needed"] is True
+
+
+@pytest.mark.asyncio
+async def test_ai_lifecycle_states_concurrency_retry_and_stale_recovery(client, monkeypatch):
+    import asyncio
+    from datetime import datetime, timedelta, timezone
+
+    from sqlalchemy import select
+
+    from app.config import get_settings
+    from app.models.analysis import Analysis
+    from app.models.education import (
+        AIAssessment,
+        Assignment,
+        OrganisationMembership,
+        PracticeClass,
+        Submission,
+    )
+    from app.services import assessment_builder
+    from app.services.llm_assessment import AI_PROMPT_VERSION
+    from tests.conftest import TestSession
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "llm_enabled", True)
+    monkeypatch.setattr(settings, "gemini_api_key", "test-key")
+
+    # 1. Missing record returns "not_started" (when enabled) and "unavailable" (when disabled)
+    unstarted_status, unstarted_out = assessment_builder.serialize_ai_assessment(
+        None, include_teacher=False, settings=settings
+    )
+    assert unstarted_status == "not_started"
+    assert unstarted_out is not None and unstarted_out.status == "not_started"
+    monkeypatch.setattr(settings, "llm_enabled", False)
+    unavail_status, unavail_out = assessment_builder.serialize_ai_assessment(
+        None, include_teacher=False, settings=settings
+    )
+    assert unavail_status == "unavailable"
+    assert unavail_out is None
+    monkeypatch.setattr(settings, "llm_enabled", True)
+
+    # 2. Register teacher + student and seed analyzed submission WITHOUT ai_assessments row
+    t_reg = await client.post(
+        "/api/auth/register",
+        json={
+            "email": "life_teacher@example.com",
+            "name": "Life Teacher",
+            "password": "password123",
+            "role": "teacher",
+            "teacher_code": f"LIF{uuid.uuid4().hex[:4].upper()}",
+            "studio_name": "Life Studio",
+        },
+    )
+    assert t_reg.status_code == 201
+    t_token = t_reg.json()["access_token"]
+    t_id = uuid.UUID(t_reg.json()["user"]["id"])
+    org_id = uuid.UUID(t_reg.json()["user"]["organisation_id"])
+
+    s_reg = await client.post(
+        "/api/auth/register",
+        json={
+            "email": "life_student@example.com",
+            "name": "Life Student",
+            "password": "password123",
+            "role": "student",
+        },
+    )
+    assert s_reg.status_code == 201
+    s_token = s_reg.json()["access_token"]
+    s_id = uuid.UUID(s_reg.json()["user"]["id"])
+
+    async with TestSession() as db:
+        cls = PracticeClass(
+            organisation_id=org_id,
+            name="Life Vocal Class",
+            join_code="CLS-LIFE1",
+            created_by=t_id,
+        )
+        db.add(cls)
+        db.add(OrganisationMembership(organisation_id=org_id, user_id=s_id, role="student", status="active"))
+        await db.flush()
+
+        asg = Assignment(
+            organisation_id=org_id,
+            class_id=cls.id,
+            teacher_id=t_id,
+            title="Lifecycle Test Piece",
+            status="published",
+            target_mode="class",
+        )
+        db.add(asg)
+        await db.flush()
+
+        ana = Analysis(
+            user_id=s_id,
+            file_url="/api/media/x",
+            file_name="life1.wav",
+            status="completed",
+            overall_score=74,
+            pitch_score=72,
+            rhythm_score=78,
+            tempo_score=73,
+            vocal_stability_score=76,
+            key_detected="C major",
+            duration_seconds=8.0,
+            result_json={"mistakes": [], "pitch_data": [], "rhythm_data": {"beat_count": 8, "beat_confidence": 0.8, "tempo": 100}},
+        )
+        db.add(ana)
+        await db.flush()
+
+        sub = Submission(
+            assignment_id=asg.id,
+            student_id=s_id,
+            analysis_id=ana.id,
+            storage_key="uploads/life1.wav",
+            file_url="/api/media/submission/life1",
+            file_name="life1.wav",
+            attempt_number=1,
+            status="analyzed",
+            review_status="pending",
+            overall_comparison_score=74,
+            pitch_accuracy_score=72,
+            rhythm_accuracy_score=78,
+            tempo_accuracy_score=73,
+            comparison_json={
+                "overall_comparison_score": 74,
+                "pitch_accuracy": 72,
+                "rhythm_accuracy": 78,
+                "tempo_accuracy": 73,
+                "vocal_stability_score": 76,
+                "mean_abs_cents_diff": 25.0,
+                "pitch_bias": "flat",
+                "octave_offset_semitones": 0,
+                "reference_tempo_bpm": 100.0,
+                "student_tempo_bpm": 98.0,
+                "tempo_diff_bpm": -2.0,
+                "reference_key": "C major",
+                "student_key": "C major",
+                "key_match": True,
+                "aligned_pitch_comparison": [{"time": 1.0, "ref_time": 1.0, "ref_freq": 440, "student_freq": 434, "ref_note": "A4", "student_note": "A4", "cents_diff": -24.0}],
+                "reference_waveform": [],
+                "student_waveform": [],
+                "reference_pitch_data": [],
+                "student_pitch_data": [],
+                "difference_segments": [
+                    {
+                        "start_time": 1.0,
+                        "end_time": 2.2,
+                        "timestamp_label": "00:01–00:02",
+                        "type": "pitch",
+                        "severity": "medium",
+                        "avg_cents_diff": -24.0,
+                        "description": "Pitch averaged 24 cents flat vs reference.",
+                    }
+                ],
+                "areas_for_improvement": ["Center pitch on 00:01-00:02"],
+                "validity": {"pitch_valid": True, "vocal_stability_valid": True, "key_valid": True, "rhythm_valid": True, "tempo_valid": True, "dtw_valid": True, "quality_warning": False},
+            },
+        )
+        db.add(sub)
+        await db.commit()
+        sub_id = str(sub.id)
+
+    # Missing AI record on analyzed submission MUST return not_started (not pending)
+    detail_before = await client.get(f"/api/submissions/{sub_id}", headers={"Authorization": f"Bearer {s_token}"})
+    assert detail_before.status_code == 200
+    assert detail_before.json()["ai_assessment"]["status"] == "not_started"
+
+    # Mock dispatch_ai_assessment so regenerate endpoint records dispatch count cleanly without spawning background loop SQLite contention
+    dispatched: list[tuple[str, str, bool]] = []
+    from tasks import analyze_task
+
+    def fake_dispatch(kind: str, target_id: str, force: bool = False):
+        dispatched.append((kind, target_id, force))
+        return "thread"
+
+    monkeypatch.setattr(analyze_task, "dispatch_ai_assessment", fake_dispatch)
+
+    # 3. 6 concurrent /regenerate calls only enqueue & dispatch ONE job
+    responses = await asyncio.gather(
+        *[
+            client.post(f"/api/submissions/{sub_id}/ai-assessment/regenerate", headers={"Authorization": f"Bearer {s_token}"})
+            for _ in range(6)
+        ]
+    )
+    assert all(r.status_code == 200 for r in responses)
+    assert all(r.json()["ai_assessment_status"] in {"queued", "processing"} for r in responses)
+    assert len(dispatched) == 1
+
+    # Verify DB has exactly ONE row with prompt_version
+    async with TestSession() as db:
+        rows = (await db.execute(select(AIAssessment).where(AIAssessment.submission_id == uuid.UUID(sub_id)))).scalars().all()
+        assert len(rows) == 1
+        assert rows[0].status == "queued"
+
+    # 4. Stale active job (>90s without update) reports failed cleanly so UI recovers
+    async with TestSession() as db:
+        row = (await db.execute(select(AIAssessment).where(AIAssessment.submission_id == uuid.UUID(sub_id)))).scalar_one()
+        row.updated_at = datetime.now(timezone.utc) - timedelta(seconds=120)
+        await db.commit()
+
+    stale_detail = await client.get(f"/api/submissions/{sub_id}", headers={"Authorization": f"Bearer {s_token}"})
+    assert stale_detail.status_code == 200
+    assert stale_detail.json()["ai_assessment"]["status"] == "failed"
+    assert stale_detail.json()["ai_assessment"]["error_message"]
+
+    # 5. Retry from failed/stale enqueues without re-running audio analysis and without changing comparison_json
+    retry_res = await client.post(
+        f"/api/submissions/{sub_id}/ai-assessment/regenerate",
+        headers={"Authorization": f"Bearer {s_token}"},
+    )
+    assert retry_res.status_code == 200
+    assert retry_res.json()["ai_assessment_status"] == "queued"
+    assert len(dispatched) == 2
+
+    # 6. Completed matching prompt_version hits cache without dispatching a job
+    async with TestSession() as db:
+        row = (await db.execute(select(AIAssessment).where(AIAssessment.submission_id == uuid.UUID(sub_id)))).scalar_one()
+        row.status = "completed"
+        row.prompt_version = AI_PROMPT_VERSION
+        row.provider = "groq"
+        row.model = "openai/gpt-oss-120b"
+        row.payload_json = {
+            "performance_explanation": {
+                "overall_summary": "Balanced 74% overall take.",
+                "pitch_explanation": "Pitch was 72%.",
+                "rhythm_explanation": "Rhythm was 78%.",
+                "tempo_explanation": "Tempo was 73%.",
+                "reference_differences_summary": "Brief flat dip at 00:01–00:02.",
+                "strengths": ["Steady rhythm"],
+                "areas_to_improve": ["Lift pitch at 00:01"],
+                "confidence_note": None,
+            },
+            "timestamp_observations": [
+                {
+                    "start_time": 1.0,
+                    "end_time": 2.2,
+                    "timestamp_label": "00:01–00:02",
+                    "issue_type": "pitch",
+                    "measured_deviation": "24 cents flat",
+                    "explanation": "Slight dip.",
+                    "correction_suggestion": "Lift support.",
+                }
+            ],
+            "practice_recommendations": [
+                {"priority": 1, "title": "Onset tuning", "exercise": "Match A4 reference.", "next_attempt_focus": "Center 00:01."},
+                {"priority": 2, "title": "Steady breath", "exercise": "Sustain 4 beats.", "next_attempt_focus": "Keep tone stable."},
+            ],
+            "teacher_insights": {
+                "summary": "Minor onset flattening.",
+                "recurring_issues": ["Flat onset"],
+                "attention_needed": False,
+                "attention_reason": None,
+                "suggested_next_lesson_topics": ["Breath onset"],
+            },
+        }
+        await db.commit()
+
+    cached_res = await client.post(
+        f"/api/submissions/{sub_id}/ai-assessment/regenerate?force=false",
+        headers={"Authorization": f"Bearer {t_token}"},
+    )
+    assert cached_res.status_code == 200
+    assert cached_res.json()["ai_assessment_status"] == "completed"
+    assert cached_res.json()["ai_assessment"]["prompt_version"] == AI_PROMPT_VERSION
+    assert len(dispatched) == 2  # No extra LLM dispatch
+

@@ -68,9 +68,11 @@ async def upload_file(
     # Queue Celery task if broker available; otherwise fallback to FastAPI BackgroundTasks
     dispatched = False
     try:
-        from tasks.analyze_task import run_analysis
-        run_analysis.delay(str(analysis.id), storage_key)
-        dispatched = True
+        from tasks.analyze_task import is_celery_broker_available, run_analysis
+
+        if is_celery_broker_available():
+            run_analysis.delay(str(analysis.id), storage_key)
+            dispatched = True
     except Exception as e:
         logger.warning("Celery unavailable (%s), running analysis via background task", e)
 
@@ -192,6 +194,7 @@ async def get_result(
         feedback_beginner=analysis.feedback.beginner_text if analysis.feedback else "",
         feedback_musician=analysis.feedback.musician_text if analysis.feedback else "",
         pitch_data=rj.get("pitch_data", []),
+        waveform_data=rj.get("waveform_data", []),
         rhythm_data=rj.get("rhythm_data", {}),
         validity=validity,
         attempt_delta=delta,
@@ -208,7 +211,9 @@ async def regenerate_analysis_ai_assessment(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    from ..services.assessment_builder import generate_analysis_ai_assessment_async
+    from tasks.analyze_task import dispatch_ai_assessment
+
+    from ..services.assessment_builder import request_analysis_ai_assessment_async
 
     result = await db.execute(
         select(Analysis).where(Analysis.id == job_id, Analysis.user_id == user.id)
@@ -219,6 +224,8 @@ async def regenerate_analysis_ai_assessment(
     if analysis.status != "completed":
         raise HTTPException(status_code=400, detail="Audio analysis must complete before generating AI insights")
 
-    await generate_analysis_ai_assessment_async(db, analysis, force=force)
+    _, should_dispatch = await request_analysis_ai_assessment_async(db, analysis, force=force)
+    if should_dispatch:
+        dispatch_ai_assessment(kind="analysis", target_id=str(analysis.id), force=force)
     await db.refresh(analysis)
     return await get_result(job_id=job_id, user=user, db=db)

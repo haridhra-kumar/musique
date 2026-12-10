@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { motion } from "framer-motion";
 import { assignmentsApi, classesApi } from "../lib/api";
 import SecureAudioPlayer from "../components/SecureAudioPlayer";
+import { extractAudioFromVideo, isVideoFile } from "../lib/videoToAudio";
 import type {
   AssignmentDetail,
   PracticeClass,
@@ -101,8 +102,16 @@ export default function CreateAssignmentPage() {
     mutationFn: async (publishStatus: "draft" | "published") => {
       let trackIdToUse = referenceTrackId || undefined;
       if (refFile) {
+        let uploadRefFile = refFile;
+        if (isVideoFile(refFile)) {
+          try {
+            uploadRefFile = await extractAudioFromVideo(refFile);
+          } catch {
+            uploadRefFile = refFile;
+          }
+        }
         const trackRes = await assignmentsApi.uploadReferenceTrack(
-          refFile,
+          uploadRefFile,
           refTitle.trim() || title.trim() || refFile.name
         );
         trackIdToUse = trackRes.data.id;

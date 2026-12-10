@@ -39,26 +39,57 @@ export default function PitchGraph({ data, mistakes = [] }: PitchGraphProps) {
 
   const maxPoints = 500;
   const step = Math.max(1, Math.floor(data.length / maxPoints));
-  const sampled = data.filter((_, i) => i % step === 0);
+  const rawSampled = data.filter((_, i) => i % step === 0);
+  const validFreqs = rawSampled
+    .filter((d) => typeof d.freq === "number" && Number.isFinite(d.freq) && d.freq >= 40 && d.freq <= 2000 && (d.confidence == null || d.confidence >= 0.35))
+    .map((d) => d.freq);
 
-  const freqs = sampled.map((d) => d.freq).filter((f) => f > 0);
-  const minFreq = Math.max(50, Math.min(...freqs) * 0.8);
-  const maxFreq = Math.min(1200, Math.max(...freqs) * 1.2);
+  if (validFreqs.length === 0) {
+    return (
+      <div className="card p-5 flex items-center justify-center h-56">
+        <p className="text-sm text-text-muted">Insufficient valid voiced pitch frames to plot pitch contour.</p>
+      </div>
+    );
+  }
+
+  const minFreq = Math.max(50, Math.min(...validFreqs) * 0.8);
+  const maxFreq = Math.min(1200, Math.max(...validFreqs) * 1.2);
 
   const refNotes = Object.entries(noteFreqs)
     .filter(([, f]) => f >= minFreq && f <= maxFreq)
     .filter((_, i) => i % 2 === 0);
 
-  const chartData = sampled.map((d) => ({
-    time: d.time,
-    freq: d.freq > 0 ? d.freq : null,
-    confidence: d.confidence,
-    note: d.note,
-    timeLabel: formatTime(d.time),
-  }));
+  const chartData: Array<{
+    time: number;
+    freq: number | null;
+    confidence?: number;
+    note?: string;
+    timeLabel: string;
+  }> = [];
+
+  for (let i = 0; i < rawSampled.length; i++) {
+    const d = rawSampled[i];
+    if (i > 0 && d.time - rawSampled[i - 1].time > 0.45) {
+      const midT = (rawSampled[i - 1].time + d.time) / 2;
+      chartData.push({ time: midT, freq: null, timeLabel: formatTime(midT) });
+    }
+    const voiced =
+      typeof d.freq === "number" &&
+      Number.isFinite(d.freq) &&
+      d.freq >= 40 &&
+      d.freq <= 2000 &&
+      (d.confidence == null || d.confidence >= 0.35);
+    chartData.push({
+      time: d.time,
+      freq: voiced ? d.freq : null,
+      confidence: d.confidence,
+      note: d.note,
+      timeLabel: formatTime(d.time),
+    });
+  }
 
   // Total time span, used to size the shaded drift band around each mistake
-  const tSpan = sampled.length > 1 ? sampled[sampled.length - 1].time - sampled[0].time : 1;
+  const tSpan = rawSampled.length > 1 ? rawSampled[rawSampled.length - 1].time - rawSampled[0].time : 1;
   const bandHalf = Math.max(0.35, tSpan * 0.012); // seconds either side of the mistake
   const pitchMistakes = mistakes.filter((m) => m.type === "pitch");
 

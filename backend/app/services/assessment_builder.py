@@ -4,17 +4,20 @@ interpretation with input-hash deduplication, and serializing role-scoped assess
 from __future__ import annotations
 
 import logging
+import threading
 import uuid
+from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
 from pipeline.assessment_context import compute_solo_validity
 
-from ..config import get_settings
-from ..models.analysis import Analysis, AnalysisFeedback
+from ..config import Settings, get_settings
+from ..models.analysis import Analysis
 from ..models.education import AIAssessment, Assignment, Submission
 from ..schemas.ai_assessment import (
     AIAssessmentOut,
@@ -26,12 +29,37 @@ from ..schemas.ai_assessment import (
 )
 from .education import _ensure_aware
 from .llm_assessment import (
+    AI_PROMPT_VERSION,
     build_assessment_input,
     compute_input_hash,
     generate_structured_ai_assessment,
+    is_llm_configured,
 )
 
 logger = logging.getLogger("audiocoach.assessment_builder")
+
+ACTIVE_AI_STATUSES = ("queued", "processing", "pending")
+STALE_AI_JOB_SECONDS = 90
+
+_TARGET_LOCKS_GUARD = threading.Lock()
+_TARGET_LOCKS: dict[tuple[str, str], threading.Lock] = {}
+
+
+def _get_target_lock(kind: str, target_id: str) -> threading.Lock:
+    key = (kind, target_id)
+    with _TARGET_LOCKS_GUARD:
+        lock = _TARGET_LOCKS.get(key)
+        if lock is None:
+            lock = threading.Lock()
+            _TARGET_LOCKS[key] = lock
+        return lock
+
+
+def _is_stale_ai_job(record: AIAssessment, stale_seconds: int = STALE_AI_JOB_SECONDS) -> bool:
+    ts = _ensure_aware(record.updated_at or record.created_at)
+    if not ts:
+        return False
+    return (datetime.now(timezone.utc) - ts).total_seconds() > stale_seconds
 
 
 def extract_analysis_validity(analysis: Analysis) -> MeasurementValidityOut:
@@ -83,25 +111,86 @@ def serialize_ai_assessment(
     record: AIAssessment | None,
     *,
     include_teacher: bool,
+    settings: Settings | None = None,
 ) -> tuple[str, AIAssessmentOut | None]:
+    cfg = settings or get_settings()
     if not record:
-        return "pending", None
-    if record.status != "completed" or not record.payload_json:
-        return record.status, AIAssessmentOut(
-            status=record.status,
+        if not is_llm_configured(cfg):
+            return "unavailable", None
+        return "not_started", AIAssessmentOut(
+            status="not_started",
+            prompt_version=AI_PROMPT_VERSION,
+        )
+
+    if record.status in ACTIVE_AI_STATUSES:
+        if _is_stale_ai_job(record):
+            msg = record.error_message or "AI generation timed out before finishing. Click Retry AI Insights to regenerate."
+            return "failed", AIAssessmentOut(
+                status="failed",
+                provider=record.provider,
+                model=record.model,
+                prompt_version=record.prompt_version,
+                error_message=msg,
+                generated_at=record.updated_at,
+            )
+        active_status = "queued" if record.status == "queued" else "processing"
+        return active_status, AIAssessmentOut(
+            status=active_status,
             provider=record.provider,
             model=record.model,
+            prompt_version=record.prompt_version,
             generated_at=record.updated_at,
         )
+
+    if record.status == "failed":
+        return "failed", AIAssessmentOut(
+            status="failed",
+            provider=record.provider,
+            model=record.model,
+            prompt_version=record.prompt_version,
+            error_message=record.error_message or "AI interpretation failed.",
+            generated_at=record.updated_at,
+        )
+
+    if record.status in ("not_started", "unavailable"):
+        effective = (
+            "unavailable"
+            if (record.status == "unavailable" or not is_llm_configured(cfg))
+            else "not_started"
+        )
+        return effective, AIAssessmentOut(
+            status=effective,
+            prompt_version=record.prompt_version or AI_PROMPT_VERSION,
+            error_message=record.error_message,
+            generated_at=record.updated_at,
+        )
+
+    if record.status != "completed" or not record.payload_json:
+        return "failed", AIAssessmentOut(
+            status="failed",
+            provider=record.provider,
+            model=record.model,
+            prompt_version=record.prompt_version,
+            error_message=record.error_message or "AI assessment payload was incomplete.",
+            generated_at=record.updated_at,
+        )
+
     try:
         payload = AIAssessmentPayload.model_validate(record.payload_json)
     except Exception:
-        return "failed", AIAssessmentOut(status="failed")
+        return "failed", AIAssessmentOut(
+            status="failed",
+            provider=record.provider,
+            model=record.model,
+            prompt_version=record.prompt_version,
+            error_message="Stored AI assessment payload failed validation.",
+        )
 
     return "completed", AIAssessmentOut(
         status="completed",
         provider=record.provider,
         model=record.model,
+        prompt_version=record.prompt_version or AI_PROMPT_VERSION,
         generated_at=record.updated_at,
         performance_explanation=payload.performance_explanation,
         timestamp_observations=payload.timestamp_observations,
@@ -303,124 +392,334 @@ def _apply_ai_result(
     error_message: str | None,
 ) -> AIAssessment:
     record.status = status
+    record.prompt_version = AI_PROMPT_VERSION
     record.input_hash = input_hash
     record.provider = provider
     record.model = model
     record.payload_json = payload.model_dump() if payload else None
     record.error_message = error_message
+    record.updated_at = datetime.now(timezone.utc)
     return record
+
+
+def _should_reuse_existing(existing: AIAssessment | None, input_hash: str, force: bool) -> bool:
+    if not existing:
+        return False
+    if existing.status in ACTIVE_AI_STATUSES and not _is_stale_ai_job(existing):
+        return True
+    if (
+        not force
+        and existing.status == "completed"
+        and existing.payload_json
+        and existing.input_hash == input_hash
+        and existing.prompt_version == AI_PROMPT_VERSION
+    ):
+        return True
+    return False
+
+
+def _load_submission_context_sync(session: Session, submission_id: str) -> tuple[Submission | None, dict[str, Any] | None, str | None]:
+    sub = session.execute(
+        select(Submission).where(Submission.id == uuid.UUID(submission_id))
+    ).scalar_one_or_none()
+    if not sub or sub.status not in ("analyzed", "reviewed"):
+        return None, None, None
+    prior_subs = (
+        session.execute(
+            select(Submission)
+            .where(
+                Submission.assignment_id == sub.assignment_id,
+                Submission.student_id == sub.student_id,
+                Submission.id != sub.id,
+                Submission.status.in_(["analyzed", "reviewed"]),
+            )
+            .order_by(Submission.attempt_number.desc())
+            .limit(5)
+        )
+    ).scalars().all()
+    context = _build_submission_llm_context(sub, list(prior_subs))
+    return sub, context, compute_input_hash(context, include_teacher=True)
+
+
+def _load_analysis_context_sync(session: Session, analysis_id: str) -> tuple[Analysis | None, dict[str, Any] | None, str | None]:
+    analysis = session.execute(
+        select(Analysis).where(Analysis.id == uuid.UUID(analysis_id))
+    ).scalar_one_or_none()
+    if not analysis or analysis.status != "completed":
+        return None, None, None
+    prior_analyses = (
+        session.execute(
+            select(Analysis)
+            .where(
+                Analysis.user_id == analysis.user_id,
+                Analysis.id != analysis.id,
+                Analysis.status == "completed",
+            )
+            .order_by(Analysis.created_at.desc())
+            .limit(5)
+        )
+    ).scalars().all()
+    context = _build_analysis_llm_context(analysis, list(prior_analyses))
+    return analysis, context, compute_input_hash(context, include_teacher=False)
+
+
+def enqueue_submission_ai_assessment_sync(
+    session: Session, submission_id: str, *, force: bool = False
+) -> tuple[AIAssessment | None, bool]:
+    sub, context, input_hash = _load_submission_context_sync(session, submission_id)
+    if not sub or context is None or input_hash is None:
+        return None, False
+
+    cfg = get_settings()
+    existing = session.execute(
+        select(AIAssessment).where(AIAssessment.submission_id == sub.id)
+    ).scalar_one_or_none()
+
+    if not is_llm_configured(cfg):
+        rec = existing or AIAssessment(submission_id=sub.id)
+        if not existing:
+            session.add(rec)
+        if rec.status != "completed":
+            rec.status = "unavailable"
+            rec.prompt_version = AI_PROMPT_VERSION
+            rec.input_hash = input_hash
+            rec.error_message = "No LLM provider API keys configured"
+            rec.updated_at = datetime.now(timezone.utc)
+            session.commit()
+        return rec, False
+
+    if _should_reuse_existing(existing, input_hash, force):
+        return existing, False
+
+    rec = existing or AIAssessment(submission_id=sub.id)
+    if not existing:
+        session.add(rec)
+    rec.status = "queued"
+    rec.prompt_version = AI_PROMPT_VERSION
+    rec.input_hash = input_hash
+    rec.error_message = None
+    rec.updated_at = datetime.now(timezone.utc)
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        winner = session.execute(
+            select(AIAssessment).where(AIAssessment.submission_id == sub.id)
+        ).scalar_one_or_none()
+        return winner, False
+    return rec, True
+
+
+def enqueue_analysis_ai_assessment_sync(
+    session: Session, analysis_id: str, *, force: bool = False
+) -> tuple[AIAssessment | None, bool]:
+    analysis, context, input_hash = _load_analysis_context_sync(session, analysis_id)
+    if not analysis or context is None or input_hash is None:
+        return None, False
+
+    cfg = get_settings()
+    existing = session.execute(
+        select(AIAssessment).where(AIAssessment.analysis_id == analysis.id)
+    ).scalar_one_or_none()
+
+    if not is_llm_configured(cfg):
+        rec = existing or AIAssessment(analysis_id=analysis.id)
+        if not existing:
+            session.add(rec)
+        if rec.status != "completed":
+            rec.status = "unavailable"
+            rec.prompt_version = AI_PROMPT_VERSION
+            rec.input_hash = input_hash
+            rec.error_message = "No LLM provider API keys configured"
+            rec.updated_at = datetime.now(timezone.utc)
+            session.commit()
+        return rec, False
+
+    if _should_reuse_existing(existing, input_hash, force):
+        return existing, False
+
+    rec = existing or AIAssessment(analysis_id=analysis.id)
+    if not existing:
+        session.add(rec)
+    rec.status = "queued"
+    rec.prompt_version = AI_PROMPT_VERSION
+    rec.input_hash = input_hash
+    rec.error_message = None
+    rec.updated_at = datetime.now(timezone.utc)
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        winner = session.execute(
+            select(AIAssessment).where(AIAssessment.analysis_id == analysis.id)
+        ).scalar_one_or_none()
+        return winner, False
+    return rec, True
 
 
 def generate_submission_ai_assessment_sync(
     session: Session, submission_id: str, *, force: bool = False
 ) -> AIAssessment | None:
-    sub = session.execute(
-        select(Submission).where(Submission.id == uuid.UUID(submission_id))
-    ).scalar_one_or_none()
-    if not sub or sub.status not in ("analyzed", "reviewed"):
-        return None
+    with _get_target_lock("submission", str(submission_id)):
+        sub, context, input_hash = _load_submission_context_sync(session, submission_id)
+        if not sub or context is None or input_hash is None:
+            return None
 
-    prior_subs = (
-        session.execute(
-            select(Submission)
-            .where(
-                Submission.assignment_id == sub.assignment_id,
-                Submission.student_id == sub.student_id,
-                Submission.id != sub.id,
-                Submission.status.in_(["analyzed", "reviewed"]),
+        existing = session.execute(
+            select(AIAssessment).where(AIAssessment.submission_id == sub.id)
+        ).scalar_one_or_none()
+        if (
+            existing
+            and not force
+            and existing.status == "completed"
+            and existing.payload_json
+            and existing.input_hash == input_hash
+            and existing.prompt_version == AI_PROMPT_VERSION
+        ):
+            return existing
+        if existing and existing.status == "processing" and not _is_stale_ai_job(existing):
+            return existing
+
+        record = existing or AIAssessment(submission_id=sub.id)
+        if not existing:
+            session.add(record)
+        record.status = "processing"
+        record.prompt_version = AI_PROMPT_VERSION
+        record.input_hash = input_hash
+        record.error_message = None
+        record.updated_at = datetime.now(timezone.utc)
+        try:
+            session.commit()
+        except IntegrityError:
+            session.rollback()
+            record = session.execute(
+                select(AIAssessment).where(AIAssessment.submission_id == sub.id)
+            ).scalar_one_or_none()
+            if not record:
+                return None
+            if record.status == "processing" and not _is_stale_ai_job(record):
+                return record
+            record.status = "processing"
+            record.prompt_version = AI_PROMPT_VERSION
+            record.input_hash = input_hash
+            record.error_message = None
+            record.updated_at = datetime.now(timezone.utc)
+            session.commit()
+
+        try:
+            status, provider, model, payload, err = generate_structured_ai_assessment(
+                context, include_teacher=True, settings=get_settings()
             )
-            .order_by(Submission.attempt_number.desc())
-            .limit(5)
-        )
-    ).scalars().all()
-
-    context = _build_submission_llm_context(sub, list(prior_subs))
-    input_hash = compute_input_hash(context)
-
-    existing = session.execute(
-        select(AIAssessment).where(AIAssessment.submission_id == sub.id)
-    ).scalar_one_or_none()
-    if existing and not force and existing.status == "completed" and existing.input_hash == input_hash:
-        return existing
-
-    record = existing or AIAssessment(submission_id=sub.id, status="pending")
-    if not existing:
-        session.add(record)
-
-    status, provider, model, payload, err = generate_structured_ai_assessment(
-        context, include_teacher=True, settings=get_settings()
-    )
-    _apply_ai_result(
-        record,
-        status=status,
-        input_hash=input_hash,
-        provider=provider,
-        model=model,
-        payload=payload,
-        error_message=err,
-    )
-    session.commit()
-    return record
+            _apply_ai_result(
+                record,
+                status=status,
+                input_hash=input_hash,
+                provider=provider,
+                model=model,
+                payload=payload,
+                error_message=err,
+            )
+        except Exception as exc:
+            logger.exception("Unexpected AI assessment failure for submission %s: %s", submission_id, exc)
+            _apply_ai_result(
+                record,
+                status="failed",
+                input_hash=input_hash,
+                provider=None,
+                model=None,
+                payload=None,
+                error_message=str(exc)[:500],
+            )
+        session.commit()
+        return record
 
 
 def generate_analysis_ai_assessment_sync(
     session: Session, analysis_id: str, *, force: bool = False
 ) -> AIAssessment | None:
-    analysis = session.execute(
-        select(Analysis).where(Analysis.id == uuid.UUID(analysis_id))
-    ).scalar_one_or_none()
-    if not analysis or analysis.status != "completed":
-        return None
+    with _get_target_lock("analysis", str(analysis_id)):
+        analysis, context, input_hash = _load_analysis_context_sync(session, analysis_id)
+        if not analysis or context is None or input_hash is None:
+            return None
 
-    prior_analyses = (
-        session.execute(
-            select(Analysis)
-            .where(
-                Analysis.user_id == analysis.user_id,
-                Analysis.id != analysis.id,
-                Analysis.status == "completed",
+        existing = session.execute(
+            select(AIAssessment).where(AIAssessment.analysis_id == analysis.id)
+        ).scalar_one_or_none()
+        if (
+            existing
+            and not force
+            and existing.status == "completed"
+            and existing.payload_json
+            and existing.input_hash == input_hash
+            and existing.prompt_version == AI_PROMPT_VERSION
+        ):
+            return existing
+        if existing and existing.status == "processing" and not _is_stale_ai_job(existing):
+            return existing
+
+        record = existing or AIAssessment(analysis_id=analysis.id)
+        if not existing:
+            session.add(record)
+        record.status = "processing"
+        record.prompt_version = AI_PROMPT_VERSION
+        record.input_hash = input_hash
+        record.error_message = None
+        record.updated_at = datetime.now(timezone.utc)
+        try:
+            session.commit()
+        except IntegrityError:
+            session.rollback()
+            record = session.execute(
+                select(AIAssessment).where(AIAssessment.analysis_id == analysis.id)
+            ).scalar_one_or_none()
+            if not record:
+                return None
+            if record.status == "processing" and not _is_stale_ai_job(record):
+                return record
+            record.status = "processing"
+            record.prompt_version = AI_PROMPT_VERSION
+            record.input_hash = input_hash
+            record.error_message = None
+            record.updated_at = datetime.now(timezone.utc)
+            session.commit()
+
+        try:
+            status, provider, model, payload, err = generate_structured_ai_assessment(
+                context, include_teacher=False, settings=get_settings()
             )
-            .order_by(Analysis.created_at.desc())
-            .limit(5)
-        )
-    ).scalars().all()
-
-    context = _build_analysis_llm_context(analysis, list(prior_analyses))
-    input_hash = compute_input_hash(context)
-
-    existing = session.execute(
-        select(AIAssessment).where(AIAssessment.analysis_id == analysis.id)
-    ).scalar_one_or_none()
-    if existing and not force and existing.status == "completed" and existing.input_hash == input_hash:
-        return existing
-
-    record = existing or AIAssessment(analysis_id=analysis.id, status="pending")
-    if not existing:
-        session.add(record)
-
-    status, provider, model, payload, err = generate_structured_ai_assessment(
-        context, include_teacher=False, settings=get_settings()
-    )
-    _apply_ai_result(
-        record,
-        status=status,
-        input_hash=input_hash,
-        provider=provider,
-        model=model,
-        payload=payload,
-        error_message=err,
-    )
-    if status == "completed" and analysis.feedback:
-        analysis.feedback.llm_generated = True
-    session.commit()
-    return record
+            _apply_ai_result(
+                record,
+                status=status,
+                input_hash=input_hash,
+                provider=provider,
+                model=model,
+                payload=payload,
+                error_message=err,
+            )
+            if status == "completed" and analysis.feedback:
+                analysis.feedback.llm_generated = True
+        except Exception as exc:
+            logger.exception("Unexpected AI assessment failure for analysis %s: %s", analysis_id, exc)
+            _apply_ai_result(
+                record,
+                status="failed",
+                input_hash=input_hash,
+                provider=None,
+                model=None,
+                payload=None,
+                error_message=str(exc)[:500],
+            )
+        session.commit()
+        return record
 
 
-async def generate_submission_ai_assessment_async(
+async def request_submission_ai_assessment_async(
     db: AsyncSession, sub: Submission, *, force: bool = False
-) -> AIAssessment | None:
+) -> tuple[AIAssessment | None, bool]:
+    """Atomically claim/queue AI interpretation for a submission without duplicating in-flight jobs."""
     if sub.status not in ("analyzed", "reviewed"):
-        return None
+        return None, False
+
     prior_subs = (
         await db.execute(
             select(Submission)
@@ -434,99 +733,153 @@ async def generate_submission_ai_assessment_async(
             .limit(5)
         )
     ).scalars().all()
-
     context = _build_submission_llm_context(sub, list(prior_subs))
-    input_hash = compute_input_hash(context)
+    input_hash = compute_input_hash(context, include_teacher=True)
 
+    cfg = get_settings()
     existing = (
         await db.execute(select(AIAssessment).where(AIAssessment.submission_id == sub.id))
     ).scalar_one_or_none()
-    if existing and not force and existing.status == "completed" and existing.input_hash == input_hash:
-        return existing
 
-    record = existing or AIAssessment(submission_id=sub.id, status="pending")
-    if not existing:
-        db.add(record)
+    if not is_llm_configured(cfg):
+        return existing, False
 
-    import asyncio
+    if _should_reuse_existing(existing, input_hash, force):
+        return existing, False
 
-    status, provider, model, payload, err = await asyncio.to_thread(
-        generate_structured_ai_assessment,
-        context,
-        include_teacher=True,
-        settings=get_settings(),
-    )
-    _apply_ai_result(
-        record,
-        status=status,
+    from datetime import timedelta
+
+    now = datetime.now(timezone.utc)
+    stale_cutoff = now - timedelta(seconds=STALE_AI_JOB_SECONDS)
+
+    if existing:
+        upd = await db.execute(
+            update(AIAssessment)
+            .where(
+                AIAssessment.id == existing.id,
+                or_(
+                    AIAssessment.status.notin_(ACTIVE_AI_STATUSES),
+                    AIAssessment.updated_at < stale_cutoff,
+                ),
+            )
+            .values(
+                status="queued",
+                prompt_version=AI_PROMPT_VERSION,
+                input_hash=input_hash,
+                error_message=None,
+                updated_at=now,
+            )
+            .execution_options(synchronize_session=False)
+        )
+        await db.commit()
+        refreshed = (
+            await db.execute(select(AIAssessment).where(AIAssessment.id == existing.id))
+        ).scalar_one_or_none()
+        return refreshed, bool(upd.rowcount and upd.rowcount > 0)
+
+    sub_id = sub.id
+    record = AIAssessment(
+        submission_id=sub_id,
+        status="queued",
+        prompt_version=AI_PROMPT_VERSION,
         input_hash=input_hash,
-        provider=provider,
-        model=model,
-        payload=payload,
-        error_message=err,
+        updated_at=now,
     )
-    await db.flush()
-    await db.refresh(record)
-    return record
+    try:
+        async with db.begin_nested():
+            db.add(record)
+            await db.flush()
+        await db.commit()
+        return record, True
+    except IntegrityError:
+        winner = (
+            await db.execute(select(AIAssessment).where(AIAssessment.submission_id == sub_id))
+        ).scalar_one_or_none()
+        return winner, False
 
 
-async def generate_analysis_ai_assessment_async(
+async def request_analysis_ai_assessment_async(
     db: AsyncSession, analysis: Analysis, *, force: bool = False
-) -> AIAssessment | None:
+) -> tuple[AIAssessment | None, bool]:
+    """Atomically claim/queue AI interpretation for a solo analysis without duplicating in-flight jobs."""
     if analysis.status != "completed":
-        return None
+        return None, False
+
+    analysis_id = analysis.id
     prior_analyses = (
         await db.execute(
             select(Analysis)
             .where(
                 Analysis.user_id == analysis.user_id,
-                Analysis.id != analysis.id,
+                Analysis.id != analysis_id,
                 Analysis.status == "completed",
             )
             .order_by(Analysis.created_at.desc())
             .limit(5)
         )
     ).scalars().all()
-
     context = _build_analysis_llm_context(analysis, list(prior_analyses))
-    input_hash = compute_input_hash(context)
+    input_hash = compute_input_hash(context, include_teacher=False)
 
+    cfg = get_settings()
     existing = (
-        await db.execute(select(AIAssessment).where(AIAssessment.analysis_id == analysis.id))
+        await db.execute(select(AIAssessment).where(AIAssessment.analysis_id == analysis_id))
     ).scalar_one_or_none()
-    if existing and not force and existing.status == "completed" and existing.input_hash == input_hash:
-        return existing
 
-    record = existing or AIAssessment(analysis_id=analysis.id, status="pending")
-    if not existing:
-        db.add(record)
+    if not is_llm_configured(cfg):
+        return existing, False
 
-    import asyncio
+    if _should_reuse_existing(existing, input_hash, force):
+        return existing, False
 
-    status, provider, model, payload, err = await asyncio.to_thread(
-        generate_structured_ai_assessment,
-        context,
-        include_teacher=False,
-        settings=get_settings(),
-    )
-    _apply_ai_result(
-        record,
-        status=status,
-        input_hash=input_hash,
-        provider=provider,
-        model=model,
-        payload=payload,
-        error_message=err,
-    )
-    if status == "completed":
-        fb = (
-            await db.execute(select(AnalysisFeedback).where(AnalysisFeedback.analysis_id == analysis.id))
+    from datetime import timedelta
+
+    now = datetime.now(timezone.utc)
+    stale_cutoff = now - timedelta(seconds=STALE_AI_JOB_SECONDS)
+
+    if existing:
+        upd = await db.execute(
+            update(AIAssessment)
+            .where(
+                AIAssessment.id == existing.id,
+                or_(
+                    AIAssessment.status.notin_(ACTIVE_AI_STATUSES),
+                    AIAssessment.updated_at < stale_cutoff,
+                ),
+            )
+            .values(
+                status="queued",
+                prompt_version=AI_PROMPT_VERSION,
+                input_hash=input_hash,
+                error_message=None,
+                updated_at=now,
+            )
+            .execution_options(synchronize_session=False)
+        )
+        await db.commit()
+        refreshed = (
+            await db.execute(select(AIAssessment).where(AIAssessment.id == existing.id))
         ).scalar_one_or_none()
-        if fb:
-            fb.llm_generated = True
-    await db.flush()
-    await db.refresh(record)
-    return record
+        return refreshed, bool(upd.rowcount and upd.rowcount > 0)
+
+    record = AIAssessment(
+        analysis_id=analysis_id,
+        status="queued",
+        prompt_version=AI_PROMPT_VERSION,
+        input_hash=input_hash,
+        updated_at=now,
+    )
+    try:
+        async with db.begin_nested():
+            db.add(record)
+            await db.flush()
+        await db.commit()
+        return record, True
+    except IntegrityError:
+        winner = (
+            await db.execute(select(AIAssessment).where(AIAssessment.analysis_id == analysis_id))
+        ).scalar_one_or_none()
+        return winner, False
 
 
 def _downsample_series(items: list[dict] | None, max_len: int = 180) -> list[dict]:
@@ -707,6 +1060,7 @@ async def build_student_latest_assessment(
             ai_assessment=ai_payload,
             detail_url=f"/results/{latest_analysis.id}",
             student_duration_seconds=latest_analysis.duration_seconds,
+            student_waveform=_downsample_series(rj.get("waveform_data"), 120),
             pitch_data=_downsample_series(rj.get("pitch_data"), 220),
             mistakes=list(rj.get("mistakes") or []),
         )

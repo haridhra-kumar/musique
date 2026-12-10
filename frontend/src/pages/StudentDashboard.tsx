@@ -6,7 +6,6 @@ import { assignmentsApi, authApi, orgApi, userApi } from "../lib/api";
 import { useAuthStore } from "../stores/auth";
 import SetupChecklist from "../components/SetupChecklist";
 import StatusBadge from "../components/StatusBadge";
-import StudentLatestAssessmentCard from "../components/StudentLatestAssessmentCard";
 import type { StudentDashboardData } from "../types/education";
 
 interface HistoryItem {
@@ -201,11 +200,6 @@ export default function StudentDashboard() {
           {joinError && <p className="text-[12px] text-error mt-2">{joinError}</p>}
         </motion.div>
       )}
-
-      {/* Automated Musique Assessment */}
-      <motion.div variants={fadeIn}>
-        <StudentLatestAssessmentCard assessment={dash?.latest_assessment} loading={dashLoading} />
-      </motion.div>
 
       {/* Practice Assignments + Recent Teacher Feedback */}
       <div className="grid lg:grid-cols-2 gap-4 mb-6">

@@ -16,8 +16,19 @@ settings = get_settings()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    from sqlalchemy import inspect, text
+
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+
+        def _ensure_ai_columns(sync_conn):
+            insp = inspect(sync_conn)
+            if "ai_assessments" in insp.get_table_names():
+                cols = {c["name"] for c in insp.get_columns("ai_assessments")}
+                if "prompt_version" not in cols:
+                    sync_conn.execute(text("ALTER TABLE ai_assessments ADD COLUMN prompt_version VARCHAR(32)"))
+
+        await conn.run_sync(_ensure_ai_columns)
     yield
     await engine.dispose()
 

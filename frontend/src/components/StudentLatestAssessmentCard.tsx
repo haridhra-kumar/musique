@@ -1,16 +1,47 @@
+import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
-import type { StudentLatestAssessment } from "../types/education";
+import { analyzeApi, submissionsApi } from "../lib/api";
+import type { DifferenceSegment, StudentLatestAssessment } from "../types/education";
+import AssessmentScoreGrid from "./AssessmentScoreGrid";
 import AutomatedAssessmentInsights, { AttemptDeltaPill } from "./AutomatedAssessmentInsights";
 import PitchWaveformVisualisation from "./PitchWaveformVisualisation";
-import ScoreGauge from "./ScoreGauge";
 
 interface StudentLatestAssessmentCardProps {
   assessment?: StudentLatestAssessment | null;
   loading?: boolean;
+  pollTimedOut?: boolean;
+  networkError?: boolean;
+  onCheckStatus?: () => void;
+  onResetPollingTimeout?: () => void;
 }
 
-export default function StudentLatestAssessmentCard({ assessment, loading = false }: StudentLatestAssessmentCardProps) {
+export default function StudentLatestAssessmentCard({
+  assessment,
+  loading = false,
+  pollTimedOut = false,
+  networkError = false,
+  onCheckStatus,
+  onResetPollingTimeout,
+}: StudentLatestAssessmentCardProps) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [selectedSegment, setSelectedSegment] = useState<DifferenceSegment | null>(null);
+
+  const aiMutation = useMutation({
+    mutationFn: (force: boolean) => {
+      if (!assessment) {
+        return Promise.reject(new Error("No assessment selected"));
+      }
+      return assessment.source_type === "submission"
+        ? submissionsApi.regenerateAi(assessment.source_id, force)
+        : analyzeApi.regenerateAi(assessment.source_id, force);
+    },
+    onSuccess: () => {
+      onResetPollingTimeout?.();
+      queryClient.invalidateQueries({ queryKey: ["student-dashboard"] });
+    },
+  });
 
   if (loading && !assessment) {
     return (
@@ -81,12 +112,13 @@ export default function StudentLatestAssessmentCard({ assessment, loading = fals
       </div>
 
       {/* Deterministic DSP score gauges */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <ScoreGauge score={assessment.overall_score} label="Overall match" size={110} />
-        <ScoreGauge score={assessment.pitch_score} label="Pitch accuracy" size={110} />
-        <ScoreGauge score={assessment.rhythm_score} label="Rhythm accuracy" size={110} />
-        <ScoreGauge score={assessment.tempo_score} label="Tempo match" size={110} />
-      </div>
+      <AssessmentScoreGrid
+        overallScore={assessment.overall_score}
+        pitchScore={assessment.pitch_score}
+        rhythmScore={assessment.rhythm_score}
+        tempoScore={assessment.tempo_score}
+        size={110}
+      />
 
       {/* Validity-gated key & vocal steadiness metrics */}
       {(v.key_valid || v.vocal_stability_valid) && (
@@ -116,7 +148,16 @@ export default function StudentLatestAssessmentCard({ assessment, loading = fals
         validity={assessment.validity}
         timestampLinkBaseUrl={assessment.detail_url}
         onPlaySegment={(start) => navigate(`${assessment.detail_url}?t=${start}`)}
+        onGenerate={() => aiMutation.mutate(false)}
+        onRegenerate={() => aiMutation.mutate(true)}
+        onCheckStatus={onCheckStatus}
+        isRegenerating={aiMutation.isPending}
+        pollTimedOut={pollTimedOut}
+        networkError={networkError}
         compact
+        selectedTimestamp={
+          selectedSegment ? { start: selectedSegment.start_time, end: selectedSegment.end_time } : null
+        }
       />
 
       {/* Detailed Pitch Contour & Waveform Comparison inside Automated Musique Assessment */}
@@ -127,21 +168,31 @@ export default function StudentLatestAssessmentCard({ assessment, loading = fals
         <PitchWaveformVisualisation
           mode="comparison"
           defaultExpanded
+          hasReferenceTrack={Boolean(
+            (assessment.reference_waveform?.length ?? 0) > 0 || assessment.reference_key != null
+          )}
           alignedPitchData={assessment.aligned_pitch_comparison}
           refWaveform={assessment.reference_waveform}
           stuWaveform={assessment.student_waveform}
           refDuration={assessment.reference_duration_seconds || 0}
           stuDuration={assessment.student_duration_seconds || 0}
           segments={assessment.difference_segments}
+          observations={assessment.ai_assessment?.timestamp_observations || []}
+          selectedSegment={selectedSegment}
+          onSelectSegment={setSelectedSegment}
           onSeekStudent={(sec) => navigate(`${assessment.detail_url}?t=${sec}`)}
         />
       ) : (
         <PitchWaveformVisualisation
           mode="solo"
+          hasReferenceTrack={false}
           defaultExpanded
           pitchData={assessment.pitch_data}
+          waveformData={assessment.student_waveform}
           mistakes={assessment.mistakes}
           duration={assessment.student_duration_seconds || 0}
+          observations={assessment.ai_assessment?.timestamp_observations || []}
+          onSeekStudent={(sec) => navigate(`${assessment.detail_url}?t=${sec}`)}
         />
       )}
 

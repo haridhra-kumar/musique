@@ -105,12 +105,38 @@ def _extract_audio_ffmpeg(input_path: str) -> str:
             capture_output=True,
         )
     except FileNotFoundError:
+        import shutil
+
+        afconvert_bin = shutil.which("afconvert")
+        if afconvert_bin:
+            try:
+                subprocess.run(
+                    [
+                        afconvert_bin,
+                        "-f", "WAVE",
+                        "-d", f"LEI16@{cfg.SAMPLE_RATE}",
+                        "-c", "1",
+                        input_path,
+                        out_path,
+                    ],
+                    check=True,
+                    capture_output=True,
+                )
+                return out_path
+            except subprocess.CalledProcessError as af_err:
+                if os.path.exists(out_path):
+                    os.unlink(out_path)
+                raise RuntimeError(f"Audio extraction failed (afconvert): {af_err.stderr.decode()[:500]}")
+        if os.path.exists(out_path):
+            os.unlink(out_path)
         raise RuntimeError(
             "FFmpeg not found. Install it: "
             "brew install ffmpeg (Mac) / sudo apt install ffmpeg (Linux) / "
             "choco install ffmpeg (Windows)"
         )
     except subprocess.CalledProcessError as e:
+        if os.path.exists(out_path):
+            os.unlink(out_path)
         raise RuntimeError(f"FFmpeg failed: {e.stderr.decode()[:500]}")
     return out_path
 

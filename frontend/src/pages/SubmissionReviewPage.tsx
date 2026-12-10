@@ -4,6 +4,8 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { motion } from "framer-motion";
 import { submissionsApi } from "../lib/api";
 import { useAuthStore } from "../stores/auth";
+import { useAiPollingState } from "../hooks/useAiPollingState";
+import AssessmentScoreGrid from "../components/AssessmentScoreGrid";
 import AudioRecorder from "../components/AudioRecorder";
 import AutomatedAssessmentInsights from "../components/AutomatedAssessmentInsights";
 import ComparisonReport from "../components/ComparisonReport";
@@ -33,6 +35,7 @@ export default function SubmissionReviewPage() {
   const [seekReq, setSeekReq] = useState<{ start: number; end?: number; nonce: number } | null>(null);
   const [activeCommentId, setActiveCommentId] = useState<string | null>(null);
   const initialJumpDone = useRef(false);
+  const autoRequestedAiRef = useRef<Set<string>>(new Set());
 
   // Teacher overall review state
   const [overallFeedback, setOverallFeedback] = useState("");
@@ -51,12 +54,37 @@ export default function SubmissionReviewPage() {
   const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
   const [editCommentText, setEditCommentText] = useState("");
 
-  const { data: sub, isLoading } = useQuery<SubmissionDetail>({
+  const [aiStatusHint, setAiStatusHint] = useState<string | null>(null);
+
+  const {
+    data: sub,
+    isLoading,
+    isError: isSubError,
+    refetch: refetchSubmission,
+  } = useQuery<SubmissionDetail>({
     queryKey: ["submission-detail", submissionId],
     queryFn: async () => (await submissionsApi.detail(submissionId!)).data,
     enabled: !!submissionId,
-    refetchInterval: (q) => (q.state.data?.ai_assessment_status === "pending" ? 3000 : false),
+    retry: 1,
+    refetchInterval: (q) => {
+      const st = q.state.data?.ai_assessment_status;
+      if (q.state.status === "error") return false;
+      return st === "queued" || st === "processing" || st === "pending" ? 1500 : false;
+    },
   });
+
+  const { pollTimedOut: aiPollTimedOut, resetPollingTimeout } = useAiPollingState({
+    targetKey: submissionId,
+    status: sub?.ai_assessment_status ?? aiStatusHint,
+    isError: isSubError,
+    onTimeout: () => {
+      void refetchSubmission();
+    },
+  });
+
+  useEffect(() => {
+    setAiStatusHint(sub?.ai_assessment_status ?? null);
+  }, [sub?.ai_assessment_status]);
 
   const { data: pendingQueue = [] } = useQuery<SubmissionSummary[]>({
     queryKey: ["review-queue", "pending_review"],
@@ -83,14 +111,26 @@ export default function SubmissionReviewPage() {
     if (commentId) setActiveCommentId(commentId);
   };
 
-  const regenerateAiMutation = useMutation({
-    mutationFn: () => submissionsApi.regenerateAi(submissionId!, true),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["submission-detail", submissionId] });
+  const generateAiMutation = useMutation({
+    mutationFn: (force: boolean) => submissionsApi.regenerateAi(submissionId!, force),
+    onSuccess: (res) => {
+      resetPollingTimeout();
+      setAiStatusHint(res.data?.ai_assessment_status ?? "queued");
+      queryClient.setQueryData(["submission-detail", submissionId], res.data);
       queryClient.invalidateQueries({ queryKey: ["teacher-dashboard"] });
       queryClient.invalidateQueries({ queryKey: ["student-dashboard"] });
     },
   });
+
+  // Explicit idempotent trigger (at most once per submission view) when an analyzed submission has not_started AI
+  useEffect(() => {
+    if (!sub || !submissionId) return;
+    const ready = sub.status === "analyzed" || sub.status === "reviewed";
+    if (ready && sub.ai_assessment_status === "not_started" && !autoRequestedAiRef.current.has(sub.id)) {
+      autoRequestedAiRef.current.add(sub.id);
+      generateAiMutation.mutate(false);
+    }
+  }, [sub, submissionId]);
 
   const saveReviewMutation = useMutation({
     mutationFn: (markReviewed: boolean) =>
@@ -560,6 +600,9 @@ export default function SubmissionReviewPage() {
         <ComparisonReport
           comparison={sub.comparison}
           comments={sub.comments}
+          hasReferenceTrack={Boolean(sub.reference_media_url || sub.reference_track)}
+          referenceStatus={sub.reference_track?.analysis_status}
+          referenceError={sub.reference_track?.analysis_error}
           onPlaySegment={(start, end) => triggerPlaySegment(start, end)}
           defaultExpandedCharts={true}
           aiAssessment={sub.ai_assessment}
@@ -567,21 +610,30 @@ export default function SubmissionReviewPage() {
           validity={sub.validity}
           attemptDelta={sub.attempt_delta}
           showTeacherInsights={isStaff}
-          onRegenerateAi={() => regenerateAiMutation.mutate()}
-          isRegeneratingAi={regenerateAiMutation.isPending}
+          onGenerateAi={() => generateAiMutation.mutate(false)}
+          onRegenerateAi={() => generateAiMutation.mutate(true)}
+          onCheckAiStatus={() => {
+            resetPollingTimeout();
+            void refetchSubmission();
+          }}
+          isRegeneratingAi={generateAiMutation.isPending}
+          pollTimedOutAi={aiPollTimedOut}
+          networkErrorAi={isSubError || generateAiMutation.isError}
         />
       ) : sub.analysis_result ? (
         <div className="space-y-5">
-          <div className="card space-y-4">
-            <div className="flex items-center justify-between">
+          <div className="card space-y-5">
+            <div className="flex items-center justify-between flex-wrap gap-2">
               <p className="card-title !mb-0">Automated Musique Assessment</p>
               <span className="h-badge">Automated Analysis</span>
             </div>
-            <p className="text-[13px] text-text-secondary">
-              Overall score: <span className="text-accent font-medium">{sub.analysis_result.overall_score}%</span> ·
-              Pitch {sub.analysis_result.pitch_score}% · Rhythm {sub.analysis_result.rhythm_score}% ·
-              Tempo {sub.analysis_result.tempo_score}%
-            </p>
+            <AssessmentScoreGrid
+              overallScore={sub.analysis_result.overall_score}
+              pitchScore={sub.analysis_result.pitch_score}
+              rhythmScore={sub.analysis_result.rhythm_score}
+              tempoScore={sub.analysis_result.tempo_score}
+              size={115}
+            />
             <AutomatedAssessmentInsights
               aiAssessment={sub.ai_assessment}
               aiStatus={sub.ai_assessment_status}
@@ -589,8 +641,15 @@ export default function SubmissionReviewPage() {
               attemptDelta={sub.attempt_delta}
               showTeacherInsights={isStaff}
               onPlaySegment={(start, end) => triggerPlaySegment(start, end)}
-              onRegenerate={() => regenerateAiMutation.mutate()}
-              isRegenerating={regenerateAiMutation.isPending}
+              onGenerate={() => generateAiMutation.mutate(false)}
+              onRegenerate={() => generateAiMutation.mutate(true)}
+              onCheckStatus={() => {
+                resetPollingTimeout();
+                void refetchSubmission();
+              }}
+              isRegenerating={generateAiMutation.isPending}
+              pollTimedOut={aiPollTimedOut}
+              networkError={isSubError || generateAiMutation.isError}
             />
             {!sub.ai_assessment?.performance_explanation && (
               <p className="text-[13px] text-text-dim">{sub.analysis_result.feedback_beginner}</p>
@@ -599,8 +658,14 @@ export default function SubmissionReviewPage() {
           <PitchWaveformVisualisation
             mode="solo"
             defaultExpanded={true}
+            hasReferenceTrack={Boolean(sub.reference_media_url || sub.reference_track)}
+            referenceStatus={sub.reference_track?.analysis_status}
+            referenceError={sub.reference_track?.analysis_error}
             pitchData={sub.analysis_result.pitch_data}
+            waveformData={sub.analysis_result.waveform_data}
             mistakes={sub.analysis_result.mistakes}
+            observations={sub.ai_assessment?.timestamp_observations || []}
+            onSeekStudent={(sec) => triggerPlaySegment(sec)}
             duration={sub.analysis_result.duration_seconds || 0}
           />
         </div>

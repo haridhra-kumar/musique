@@ -161,9 +161,11 @@ async def submit_assignment_recording(
 
     dispatched = False
     try:
-        from tasks.analyze_task import run_submission_analysis
-        run_submission_analysis.delay(str(submission.id))
-        dispatched = True
+        from tasks.analyze_task import is_celery_broker_available, run_submission_analysis
+
+        if is_celery_broker_available():
+            run_submission_analysis.delay(str(submission.id))
+            dispatched = True
     except Exception as e:
         logger.warning("Celery unavailable (%s), running submission analysis via BackgroundTasks", e)
 
@@ -420,7 +422,9 @@ async def regenerate_submission_ai_assessment(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    from ..services.assessment_builder import generate_submission_ai_assessment_async
+    from tasks.analyze_task import dispatch_ai_assessment
+
+    from ..services.assessment_builder import request_submission_ai_assessment_async
 
     sub = (
         await db.execute(select(Submission).where(Submission.id == submission_id))
@@ -434,7 +438,9 @@ async def regenerate_submission_ai_assessment(
     if sub.status not in ("analyzed", "reviewed"):
         raise HTTPException(status_code=400, detail="Audio analysis must finish before generating AI insights")
 
-    await generate_submission_ai_assessment_async(db, sub, force=force)
+    _, should_dispatch = await request_submission_ai_assessment_async(db, sub, force=force)
+    if should_dispatch:
+        dispatch_ai_assessment(kind="submission", target_id=str(sub.id), force=force)
     await db.refresh(sub)
     return await get_submission_detail(submission_id=submission_id, user=user, db=db)
 

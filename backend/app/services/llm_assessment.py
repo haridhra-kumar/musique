@@ -16,9 +16,11 @@ from ..schemas.ai_assessment import AIAssessmentPayload
 
 logger = logging.getLogger("audiocoach.llm")
 
+AI_PROMPT_VERSION = "v2"
+
 SYSTEM_PROMPT = """You are Musique's automated vocal and music performance coach.
-Your job is to translate deterministic DSP audio measurements into clear, accurate,
-actionable musical coaching for students and concise instructional diagnostics for teachers.
+Translate deterministic DSP audio measurements into accurate, actionable musical coaching
+for students and concise instructional diagnostics for teachers.
 
 STRICT GROUNDING RULES:
 1. NEVER alter, recalculate, or dispute any numeric score provided in the input.
@@ -26,26 +28,37 @@ STRICT GROUNDING RULES:
    Every timestamp observation MUST correspond directly to one of the supplied flagged segments.
 3. ONLY reference key_detected/key_match when validity.key_valid is true.
    ONLY reference vocal_stability_score when validity.vocal_stability_valid is true.
-4. When validity.quality_warning is true or confidence is moderate/low, acknowledge the
-   recording uncertainty honestly in confidence_note instead of making absolute claims.
-5. Account for expressive singing, vibrato, and vocal ornamentation so brief stylistic
-   inflections are not treated as harsh errors.
-6. Practice recommendations must contain 2 to 4 concrete, prioritised musical exercises
-   grounded in the measured scores/segments — NEVER generic motivational slogans.
-7. Output MUST be strictly valid JSON matching the requested schema, with no markdown fences."""
+4. When validity.quality_warning is true or confidence is moderate/low, note recording uncertainty in confidence_note.
+5. Treat brief stylistic vibrato/ornamentation gently rather than as harsh errors.
+6. Practice recommendations: 2 to 4 concrete, prioritised musical exercises grounded in measured scores/segments.
+7. Output strictly valid JSON matching required_json_schema, with no markdown fences."""
+
+
+def is_llm_configured(settings: Settings | None = None) -> bool:
+    cfg = settings or get_settings()
+    if not cfg.llm_enabled:
+        return False
+    for p in cfg.llm_providers:
+        if p == "gemini" and cfg.gemini_api_key.strip():
+            return True
+        if p == "groq" and cfg.groq_api_key.strip():
+            return True
+        if p == "openai" and cfg.openai_api_key.strip():
+            return True
+    return False
 
 
 def _build_schema_hint(include_teacher: bool) -> dict[str, Any]:
     return {
         "performance_explanation": {
-            "overall_summary": "2-3 concise sentences explaining the overall result using supplied metrics.",
-            "pitch_explanation": "1-2 sentences explaining pitch accuracy & pitch bias/cents deviation if available.",
-            "rhythm_explanation": "1-2 sentences explaining rhythm regularity & beat steadiness.",
-            "tempo_explanation": "1-2 sentences explaining tempo consistency vs reference BPM if applicable.",
-            "reference_differences_summary": "1-2 sentences summarising key differences vs reference track, or null for solo.",
-            "strengths": ["2-3 specific strengths grounded in scores >= 75 or clean segments"],
-            "areas_to_improve": ["1-3 specific gaps grounded in lower metrics or flagged segments"],
-            "confidence_note": "Caveat if SNR low / short clip / vibrato nuance, else null.",
+            "overall_summary": "2 concise sentences summarising overall result from supplied metrics.",
+            "pitch_explanation": "1-2 sentences on pitch accuracy & cents deviation.",
+            "rhythm_explanation": "1-2 sentences on rhythm regularity.",
+            "tempo_explanation": "1-2 sentences on tempo vs reference BPM.",
+            "reference_differences_summary": "1-2 sentences vs reference track, or null for solo.",
+            "strengths": ["2-3 specific strengths from high scores/clean segments"],
+            "areas_to_improve": ["1-3 specific gaps from lower metrics/flagged segments"],
+            "confidence_note": "Caveat if low SNR / short clip / vibrato nuance, else null.",
         },
         "timestamp_observations": [
             {
@@ -53,26 +66,26 @@ def _build_schema_hint(include_teacher: bool) -> dict[str, Any]:
                 "end_time": 0.0,
                 "timestamp_label": "00:01-00:03",
                 "issue_type": "pitch | rhythm | tempo | unclear",
-                "measured_deviation": "Exact measured figure from supplied segment",
-                "explanation": "Why this moment was flagged based on the measurement",
-                "correction_suggestion": "Practical vocal/musical adjustment for this moment",
+                "measured_deviation": "Exact measured value from supplied segment",
+                "explanation": "Why flagged based on measurement",
+                "correction_suggestion": "Practical vocal/musical adjustment",
             }
         ],
         "practice_recommendations": [
             {
                 "priority": 1,
-                "title": "Short targeted exercise name",
-                "exercise": "Concrete step-by-step musical drill referencing measured pitch/rhythm/tempo",
-                "next_attempt_focus": "Single specific goal to aim for in the next recording",
+                "title": "Short targeted drill title",
+                "exercise": "Step-by-step drill referencing measured pitch/rhythm/tempo",
+                "next_attempt_focus": "Single goal for next take",
             }
         ],
         "teacher_insights": (
             {
-                "summary": "2 sentences for the teacher summarising student strengths and weaknesses.",
-                "recurring_issues": ["Patterns repeated across prior attempts, or empty if first attempt"],
+                "summary": "2 sentences for teacher on strengths and gaps.",
+                "recurring_issues": ["Repeated patterns across prior attempts, or []"],
                 "attention_needed": True,
-                "attention_reason": "Why teacher intervention is warranted, or null",
-                "suggested_next_lesson_topics": ["1-3 concrete lesson topics for the teacher"],
+                "attention_reason": "Why intervention is warranted, or null",
+                "suggested_next_lesson_topics": ["1-3 concrete lesson topics"],
             }
             if include_teacher
             else None
@@ -145,8 +158,18 @@ def build_assessment_input(
     return payload
 
 
-def compute_input_hash(context: dict[str, Any]) -> str:
-    serialized = json.dumps(context, sort_keys=True, ensure_ascii=True, default=str)
+def compute_input_hash(
+    context: dict[str, Any],
+    *,
+    prompt_version: str = AI_PROMPT_VERSION,
+    include_teacher: bool = True,
+) -> str:
+    hashed_envelope = {
+        "prompt_version": prompt_version,
+        "include_teacher": include_teacher,
+        "context": context,
+    }
+    serialized = json.dumps(hashed_envelope, sort_keys=True, ensure_ascii=True, default=str)
     return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
 
 
@@ -230,6 +253,11 @@ class ProviderFailure(Exception):
         self.rate_limited = rate_limited
 
 
+def _effective_timeout(settings_timeout: float) -> httpx.Timeout:
+    read_s = max(3.0, min(float(settings_timeout or 10.0), 12.0))
+    return httpx.Timeout(read_s, connect=3.0)
+
+
 def _call_gemini(prompt_json: str, settings: Settings) -> tuple[str, str]:
     api_key = (settings.gemini_api_key or "").strip()
     if not api_key:
@@ -249,7 +277,7 @@ def _call_gemini(prompt_json: str, settings: Settings) -> tuple[str, str]:
             url,
             headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
             json=body,
-            timeout=settings.llm_timeout_seconds,
+            timeout=_effective_timeout(settings.llm_timeout_seconds),
         )
     except httpx.TimeoutException as exc:
         raise ProviderFailure("gemini", None, f"timeout: {exc}") from exc
@@ -280,7 +308,7 @@ def _call_openai_compatible(
     if not api_key:
         raise ProviderFailure(provider_name, None, f"{provider_name.upper()}_API_KEY not configured")
     url = base_url.rstrip("/") + "/chat/completions"
-    body = {
+    body: dict[str, Any] = {
         "model": model,
         "temperature": 0.25,
         "response_format": {"type": "json_object"},
@@ -289,12 +317,14 @@ def _call_openai_compatible(
             {"role": "user", "content": prompt_json},
         ],
     }
+    if "gpt-oss" in model.lower():
+        body["reasoning_effort"] = "low"
     try:
         resp = httpx.post(
             url,
             headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
             json=body,
-            timeout=timeout,
+            timeout=_effective_timeout(timeout),
         )
     except httpx.TimeoutException as exc:
         raise ProviderFailure(provider_name, None, f"timeout: {exc}") from exc

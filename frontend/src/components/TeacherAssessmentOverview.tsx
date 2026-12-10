@@ -1,5 +1,6 @@
 import { Link, useNavigate } from "react-router-dom";
 import type { TeacherStudentAssessmentCard } from "../types/education";
+import AssessmentScoreGrid from "./AssessmentScoreGrid";
 import { AttemptDeltaPill } from "./AutomatedAssessmentInsights";
 import StatusBadge from "./StatusBadge";
 
@@ -68,7 +69,7 @@ export default function TeacherAssessmentOverview({
                 }}
               >
                 <div className="space-y-2.5">
-                  <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-start justify-between gap-2 flex-wrap">
                     <div className="min-w-0">
                       <p className="text-[14px] font-medium text-text-primary truncate">
                         {item.student_name}
@@ -78,27 +79,24 @@ export default function TeacherAssessmentOverview({
                         {item.class_name ? ` · ${item.class_name}` : ""}
                       </p>
                     </div>
-                    <StatusBadge
-                      status={item.review_status === "reviewed" ? "reviewed" : "pending"}
-                      audience="teacher"
-                    />
+                    <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                      {item.attempt_delta && <AttemptDeltaPill delta={item.attempt_delta} />}
+                      <StatusBadge
+                        status={item.review_status === "reviewed" ? "reviewed" : "pending"}
+                        audience="teacher"
+                      />
+                    </div>
                   </div>
 
-                  {/* Deterministic scores + previous-attempt delta */}
-                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#141414] text-[#FFFDF7] font-semibold">
-                      Overall {item.overall_score != null ? `${item.overall_score}%` : "--"}
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full bg-[#F3EDE1] border border-border-soft text-text-secondary">
-                      Pitch {item.pitch_score != null ? `${item.pitch_score}%` : "--"}
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full bg-[#F3EDE1] border border-border-soft text-text-secondary">
-                      Rhythm {item.rhythm_score != null ? `${item.rhythm_score}%` : "--"}
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full bg-[#F3EDE1] border border-border-soft text-text-secondary">
-                      Tempo {item.tempo_score != null ? `${item.tempo_score}%` : "--"}
-                    </span>
-                    {item.attempt_delta && <AttemptDeltaPill delta={item.attempt_delta} />}
+                  {/* Circular deterministic assessment score rings */}
+                  <div className="pt-2 pb-1">
+                    <AssessmentScoreGrid
+                      overallScore={item.overall_score}
+                      pitchScore={item.pitch_score}
+                      rhythmScore={item.rhythm_score}
+                      tempoScore={item.tempo_score}
+                      size={84}
+                    />
                   </div>
 
                   {/* Attention callout */}

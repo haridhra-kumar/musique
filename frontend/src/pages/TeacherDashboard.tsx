@@ -7,7 +7,6 @@ import { useAuthStore } from "../stores/auth";
 import CopyCodePill from "../components/CopyCodePill";
 import SetupChecklist from "../components/SetupChecklist";
 import StatusBadge from "../components/StatusBadge";
-import TeacherAssessmentOverview from "../components/TeacherAssessmentOverview";
 import type { Organisation, SubmissionSummary, TeacherDashboardData } from "../types/education";
 
 const fadeIn = { hidden: { opacity: 0, y: 12 }, show: { opacity: 1, y: 0, transition: { duration: 0.35 } } };
@@ -217,11 +216,6 @@ export default function TeacherDashboard() {
           </div>
         </motion.div>
       )}
-
-      {/* Automated Musique Assessment (AI-powered student insights) */}
-      <motion.div variants={fadeIn}>
-        <TeacherAssessmentOverview assessments={data?.automated_assessments} />
-      </motion.div>
 
       {/* Assigned Classes */}
       <motion.div variants={fadeIn} className="card mb-6">

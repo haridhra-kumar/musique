@@ -65,6 +65,7 @@ class AnalysisResultResponse(BaseModel):
     feedback_beginner: str
     feedback_musician: str
     pitch_data: list[dict]
+    waveform_data: list[dict] = []
     rhythm_data: dict
     validity: MeasurementValidityOut | None = None
     attempt_delta: AttemptDeltaOut | None = None

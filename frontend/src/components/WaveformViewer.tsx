@@ -9,13 +9,19 @@ interface Mistake {
 interface WaveformViewerProps {
   duration: number;
   mistakes: Mistake[];
-  pitchData?: { time: number; freq: number }[];
+  waveformData?: { time: number; amp: number }[];
 }
 
-export default function WaveformViewer({ duration, mistakes, pitchData = [] }: WaveformViewerProps) {
+export default function WaveformViewer({
+  duration,
+  mistakes,
+  waveformData = [],
+}: WaveformViewerProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const hasRealWaveform = Boolean(waveformData && waveformData.length > 0 && duration > 0);
 
   useEffect(() => {
+    if (!hasRealWaveform) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
@@ -23,6 +29,7 @@ export default function WaveformViewer({ duration, mistakes, pitchData = [] }: W
 
     const dpr = window.devicePixelRatio || 1;
     const rect = canvas.getBoundingClientRect();
+    if (rect.width === 0) return;
     canvas.width = rect.width * dpr;
     canvas.height = rect.height * dpr;
     ctx.scale(dpr, dpr);
@@ -39,7 +46,9 @@ export default function WaveformViewer({ duration, mistakes, pitchData = [] }: W
     ctx.fillRect(0, 0, w, h);
 
     const severityColors: Record<string, string> = {
-      low: "rgba(63, 125, 82,0.18)", medium: "rgba(20, 20, 20,0.14)", high: "rgba(217, 84, 30,0.28)",
+      low: "rgba(63, 125, 82,0.18)",
+      medium: "rgba(20, 20, 20,0.14)",
+      high: "rgba(217, 84, 30,0.28)",
     };
 
     mistakes.forEach((m) => {
@@ -47,79 +56,98 @@ export default function WaveformViewer({ duration, mistakes, pitchData = [] }: W
       const regionW = Math.max(8, (2 / duration) * w);
       ctx.fillStyle = severityColors[m.severity] || severityColors.low;
       ctx.fillRect(x - regionW / 2, 0, regionW, h);
-      ctx.strokeStyle = m.severity === "high" ? "rgba(217, 84, 30,0.65)" : "rgba(63, 125, 82,0.45)";
+      ctx.strokeStyle =
+        m.severity === "high" ? "rgba(217, 84, 30,0.65)" : "rgba(63, 125, 82,0.45)";
       ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, h);
+      ctx.stroke();
     });
 
     const centerY = h / 2;
-    const points: { x: number; y: number }[] = [];
-    const numPoints = Math.max(200, Math.min(w, 600));
+    const barCount = Math.min(72, waveformData.length);
+    const step = waveformData.length / barCount;
+    const slotW = w / barCount;
+    const gap = Math.max(1.5, Math.min(2.5, slotW * 0.16));
+    const barW = Math.max(2, slotW - gap);
 
-    if (pitchData.length > 0) {
-      const maxFreq = Math.max(...pitchData.map((p) => p.freq).filter((f) => f > 0), 1);
-      for (let i = 0; i < numPoints; i++) {
-        const t = (i / numPoints) * duration;
-        let nearest = pitchData[0];
-        let minDist = Infinity;
-        for (const p of pitchData) { const d = Math.abs(p.time - t); if (d < minDist) { minDist = d; nearest = p; } }
-        const amplitude = nearest.freq > 0 ? (nearest.freq / maxFreq) * (h * 0.35) : h * 0.05;
-        const noise = Math.sin(t * 15) * 0.4 + Math.sin(t * 31) * 0.3 + Math.sin(t * 67) * 0.2;
-        points.push({ x: (i / numPoints) * w, y: centerY + noise * amplitude });
+    ctx.fillStyle = "rgba(20, 20, 20, 0.85)";
+    for (let i = 0; i < barCount; i++) {
+      const start = Math.floor(i * step);
+      const end = Math.max(start + 1, Math.floor((i + 1) * step));
+      let peak = 0;
+      let sum = 0;
+      for (let j = start; j < end && j < waveformData.length; j++) {
+        const amp = Number.isFinite(waveformData[j].amp)
+          ? Math.max(0, Math.min(1, waveformData[j].amp))
+          : 0;
+        sum += amp;
+        if (amp > peak) peak = amp;
       }
-    } else {
-      for (let i = 0; i < numPoints; i++) {
-        const t = i / numPoints;
-        const noise = Math.sin(t * 50) * 0.5 + Math.sin(t * 120) * 0.3 + Math.sin(t * 200) * 0.15;
-        const envelope = Math.sin(t * Math.PI) * 0.8 + 0.2;
-        points.push({ x: t * w, y: centerY + noise * (h * 0.3) * envelope });
-      }
+      const mean = sum / Math.max(1, end - start);
+      const ampVal = 0.6 * mean + 0.4 * peak;
+      const ampH = Math.max(4, ampVal * (h * 0.72));
+      const x = i * slotW + gap / 2;
+      ctx.fillRect(x, centerY - ampH / 2, barW, ampH);
     }
 
-    const waveGrad = ctx.createLinearGradient(0, 0, w, 0);
-    waveGrad.addColorStop(0, "rgba(63, 125, 82,0.65)");
-    waveGrad.addColorStop(0.5, "rgba(20, 20, 20,0.8)");
-    waveGrad.addColorStop(1, "rgba(63, 125, 82,0.65)");
-
-    ctx.beginPath(); ctx.moveTo(0, centerY);
-    points.forEach((p) => ctx.lineTo(p.x, p.y));
-    ctx.lineTo(w, centerY); ctx.closePath();
-    ctx.fillStyle = waveGrad; ctx.globalAlpha = 0.7; ctx.fill();
-
-    ctx.beginPath(); ctx.moveTo(0, centerY);
-    points.forEach((p) => ctx.lineTo(p.x, 2 * centerY - p.y));
-    ctx.lineTo(w, centerY); ctx.closePath(); ctx.fill();
-    ctx.globalAlpha = 1;
-
-    ctx.strokeStyle = "rgba(20, 20, 20,0.22)"; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(0, centerY); ctx.lineTo(w, centerY); ctx.stroke();
+    ctx.strokeStyle = "rgba(20, 20, 20,0.22)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, centerY);
+    ctx.lineTo(w, centerY);
+    ctx.stroke();
 
     ctx.fillStyle = "#6E6A60";
     ctx.font = "10px Inter, sans-serif";
     const interval = duration > 120 ? 30 : duration > 60 ? 15 : duration > 30 ? 10 : 5;
     for (let t = 0; t <= duration; t += interval) {
       const x = (t / duration) * w;
-      ctx.fillText(`${Math.floor(t / 60)}:${(t % 60).toString().padStart(2, "0")}`, x + 2, h - 4);
+      ctx.fillText(
+        `${Math.floor(t / 60)}:${(t % 60).toString().padStart(2, "0")}`,
+        x + 2,
+        h - 4
+      );
       ctx.strokeStyle = "rgba(20, 20, 20,0.06)";
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, h);
+      ctx.stroke();
     }
-  }, [duration, mistakes, pitchData]);
+  }, [duration, hasRealWaveform, mistakes, waveformData]);
 
   return (
     <div className="card p-5">
       <p className="section-label mb-3">Waveform Overview</p>
-      <canvas ref={canvasRef} className="w-full rounded-xl border border-border-soft" style={{ height: "100px" }} />
-      <div className="flex items-center gap-4 mt-2.5 text-[10px] text-text-muted">
-        <span className="flex items-center gap-1">
-          <span className="w-2.5 h-2.5 rounded-sm" style={{ background: "#3F7D52" }} /> Low
-        </span>
-        <span className="flex items-center gap-1">
-          <span className="w-2.5 h-2.5 rounded-sm" style={{ background: "#141414" }} /> Medium
-        </span>
-        <span className="flex items-center gap-1">
-          <span className="w-2.5 h-2.5 rounded-sm" style={{ background: "#D9541E" }} /> High
-        </span>
-      </div>
+      {hasRealWaveform ? (
+        <>
+          <canvas
+            ref={canvasRef}
+            aria-label="Audio waveform amplitude overview"
+            className="w-full rounded-xl border border-border-soft"
+            style={{ height: "100px" }}
+          />
+          <div className="flex items-center gap-4 mt-2.5 text-[10px] text-text-muted">
+            <span className="flex items-center gap-1">
+              <span className="w-2.5 h-2.5 rounded-sm" style={{ background: "#3F7D52" }} /> Low
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="w-2.5 h-2.5 rounded-sm" style={{ background: "#141414" }} /> Medium
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="w-2.5 h-2.5 rounded-sm" style={{ background: "#D9541E" }} /> High
+            </span>
+          </div>
+        </>
+      ) : (
+        <div
+          className="w-full rounded-xl border border-border-soft bg-[#F3EDE1] flex items-center justify-center text-[12px] text-text-faint"
+          style={{ height: "100px" }}
+        >
+          Stored waveform amplitude data is unavailable for this recording.
+        </div>
+      )}
     </div>
   );
 }

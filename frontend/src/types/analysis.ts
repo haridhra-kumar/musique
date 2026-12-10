@@ -62,6 +62,8 @@ export interface AIAssessmentData {
   status: string;
   provider?: string | null;
   model?: string | null;
+  prompt_version?: string | null;
+  error_message?: string | null;
   generated_at?: string | null;
   performance_explanation?: PerformanceExplanation | null;
   timestamp_observations: TimestampObservation[];
@@ -95,6 +97,7 @@ export interface AnalysisResult {
   feedback_musician: string;
   processing_time_seconds: number;
   pitch_data: { time: number; freq: number; confidence: number; note: string }[];
+  waveform_data?: { time: number; amp: number }[];
   rhythm_data: { tempo: number; beat_count: number; beat_confidence: number; tempo_curve: { time: number; bpm: number }[] };
   validity?: MeasurementValidity | null;
   attempt_delta?: AttemptDelta | null;

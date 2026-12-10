@@ -100,9 +100,11 @@ class AIAssessmentPayload(BaseModel):
 
 
 class AIAssessmentOut(BaseModel):
-    status: str = "pending"  # pending | completed | failed | unavailable
+    status: str = "not_started"  # not_started | queued | processing | completed | failed | unavailable
     provider: str | None = None
     model: str | None = None
+    prompt_version: str | None = None
+    error_message: str | None = None
     generated_at: datetime | None = None
     performance_explanation: PerformanceExplanationOut | None = None
     timestamp_observations: list[TimestampObservationOut] = []

@@ -331,8 +331,9 @@ class AIAssessment(Base):
         Uuid, ForeignKey("analyses.id", ondelete="CASCADE"), nullable=True, unique=True, index=True
     )
     status: Mapped[str] = mapped_column(
-        String(20), default="pending", nullable=False, index=True
-    )  # pending | completed | failed | unavailable
+        String(20), default="not_started", nullable=False, index=True
+    )  # not_started | queued | processing | completed | failed | unavailable
+    prompt_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
     input_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     provider: Mapped[str | None] = mapped_column(String(40), nullable=True)
     model: Mapped[str | None] = mapped_column(String(80), nullable=True)

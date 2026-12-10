@@ -84,8 +84,12 @@ def _serialize_ref_track(track: ReferenceTrack) -> ReferenceTrackOut:
 def _serialize_submission_summary(sub: Submission) -> SubmissionSummaryOut:
     due = _ensure_aware(sub.assignment.due_date) if sub.assignment else None
     is_overdue = bool(due and _ensure_aware(sub.submitted_at) and _ensure_aware(sub.submitted_at) > due)
+    from ..services.assessment_builder import serialize_ai_assessment
+
     ai_rec = sub.ai_assessment
-    ai_status = ai_rec.status if ai_rec else ("unavailable" if sub.status in ("analyzed", "reviewed") else None)
+    ai_status = None
+    if sub.status in ("analyzed", "reviewed") or ai_rec is not None:
+        ai_status, _ = serialize_ai_assessment(ai_rec, include_teacher=False)
     ai_headline = None
     ai_attention = False
     if ai_rec and ai_rec.status == "completed" and isinstance(ai_rec.payload_json, dict):
@@ -231,9 +235,11 @@ async def upload_reference_track(
 
     dispatched = False
     try:
-        from tasks.analyze_task import run_reference_track
-        run_reference_track.delay(str(track.id), storage_key)
-        dispatched = True
+        from tasks.analyze_task import is_celery_broker_available, run_reference_track
+
+        if is_celery_broker_available():
+            run_reference_track.delay(str(track.id), storage_key)
+            dispatched = True
     except Exception as e:
         logger.warning("Celery unavailable (%s), analyzing reference track via BackgroundTasks", e)
 
