@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import Layout from "./components/Layout";
@@ -5,6 +6,7 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import ErrorBoundary from "./components/ErrorBoundary";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
+import Landing from "./pages/Landing";
 import HomePage from "./pages/HomePage";
 import Upload from "./pages/Upload";
 import Results from "./pages/Results";
@@ -21,6 +23,7 @@ import ReviewsQueuePage from "./pages/ReviewsQueuePage";
 import SubmissionReviewPage from "./pages/SubmissionReviewPage";
 import OrgMembersPage from "./pages/OrgMembersPage";
 import OrgSettingsPage from "./pages/OrgSettingsPage";
+import { useAuthStore } from "./stores/auth";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -32,11 +35,51 @@ const queryClient = new QueryClient({
   },
 });
 
+function RootRoute() {
+  const token = useAuthStore((s) => s.token);
+  const [isHydrated, setIsHydrated] = useState(() => useAuthStore.persist.hasHydrated());
+
+  useEffect(() => {
+    const unsub = useAuthStore.persist.onFinishHydration(() => setIsHydrated(true));
+    if (useAuthStore.persist.hasHydrated()) setIsHydrated(true);
+    return () => unsub();
+  }, []);
+
+  let effectiveToken = token;
+  if (!isHydrated) {
+    try {
+      const stored = localStorage.getItem("auth-storage");
+      if (stored) {
+        effectiveToken = JSON.parse(stored)?.state?.token ?? null;
+      }
+    } catch {
+      effectiveToken = null;
+    }
+  }
+
+  if (!effectiveToken) {
+    return (
+      <ErrorBoundary>
+        <Landing />
+      </ErrorBoundary>
+    );
+  }
+
+  return (
+    <Layout>
+      <ErrorBoundary>
+        <HomePage />
+      </ErrorBoundary>
+    </Layout>
+  );
+}
+
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <Routes>
+          <Route path="/" element={<RootRoute />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
 
@@ -47,9 +90,6 @@ export default function App() {
               </ProtectedRoute>
             }
           >
-            {/* Role-aware Home */}
-            <Route path="/" element={<ErrorBoundary><HomePage /></ErrorBoundary>} />
-
             {/* Personal Musique practice routes (always preserved) */}
             <Route path="/upload" element={<ErrorBoundary><Upload /></ErrorBoundary>} />
             <Route path="/results/:jobId" element={<ErrorBoundary><Results /></ErrorBoundary>} />

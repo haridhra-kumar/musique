@@ -176,7 +176,7 @@ export default function ClassDetailPage() {
         ) : (
           <div className="flex flex-wrap gap-2">
             {cls.teachers.map((t) => (
-              <div key={t.id} className="px-3 py-1.5 rounded-md border border-border bg-bg-input text-[12px] text-text-secondary">
+              <div key={t.id} className="px-3.5 py-1.5 rounded-full border border-border-soft bg-[#F3EDE1] text-[12px] text-text-secondary">
                 {t.name} <span className="text-text-faint">({t.email})</span>
               </div>
             ))}
@@ -189,7 +189,7 @@ export default function ClassDetailPage() {
         <div className="flex items-center justify-between mb-3">
           <p className="card-title !mb-0">Practice Assignments</p>
           {isStaff && (
-            <Link to={`/assignments/new?classId=${cls.id}`} className="text-[11px] text-accent hover:text-accent-hover">
+            <Link to={`/assignments/new?classId=${cls.id}`} className="text-[11px] font-medium text-accent hover:text-accent-hover">
               + Add assignment
             </Link>
           )}
@@ -267,7 +267,7 @@ export default function ClassDetailPage() {
             </form>
 
             {cls.students.length === 0 ? (
-              <div className="py-8 text-center rounded-md border border-border-soft bg-bg-input px-4">
+              <div className="py-8 text-center rounded-2xl border border-border-soft bg-[#F3EDE1] px-4">
                 <p className="text-[13px] text-text-secondary mb-1">No students enrolled yet</p>
                 <p className="text-[12px] text-text-dim">
                   Share join code <span className="text-accent font-mono">{cls.join_code}</span> with your students, or add a student with their Musique email above.
@@ -289,7 +289,7 @@ export default function ClassDetailPage() {
                           setSelectedStudentId(isSelected ? null : s.id);
                         }
                       }}
-                      className={`history-item px-2 rounded ${isSelected ? "bg-accent-bg/50" : "hover:bg-bg-card-hover"}`}
+                      className={`history-item px-2.5 rounded-xl ${isSelected ? "bg-[#F3EDE1]" : "hover:bg-bg-card-hover"}`}
                     >
                       <div className="min-w-0">
                         <p className="h-title truncate">{s.name}</p>
@@ -327,7 +327,7 @@ export default function ClassDetailPage() {
               </div>
 
               {!studentHistory ? (
-                <div className="h-32 animate-pulse bg-bg-input rounded" />
+                <div className="h-32 animate-pulse bg-[#F3EDE1] rounded-2xl" />
               ) : (
                 <div className="space-y-4">
                   <div>

@@ -5,6 +5,8 @@ from datetime import datetime
 
 from pydantic import BaseModel
 
+from .ai_assessment import AIAssessmentOut, AttemptDeltaOut, MeasurementValidityOut
+
 
 class AnalysisStatusResponse(BaseModel):
     job_id: uuid.UUID
@@ -63,7 +65,12 @@ class AnalysisResultResponse(BaseModel):
     feedback_beginner: str
     feedback_musician: str
     pitch_data: list[dict]
+    waveform_data: list[dict] = []
     rhythm_data: dict
+    validity: MeasurementValidityOut | None = None
+    attempt_delta: AttemptDeltaOut | None = None
+    ai_assessment_status: str = "unavailable"
+    ai_assessment: AIAssessmentOut | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}

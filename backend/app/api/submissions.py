@@ -161,9 +161,11 @@ async def submit_assignment_recording(
 
     dispatched = False
     try:
-        from tasks.analyze_task import run_submission_analysis
-        run_submission_analysis.delay(str(submission.id))
-        dispatched = True
+        from tasks.analyze_task import is_celery_broker_available, run_submission_analysis
+
+        if is_celery_broker_available():
+            run_submission_analysis.delay(str(submission.id))
+            dispatched = True
     except Exception as e:
         logger.warning("Celery unavailable (%s), running submission analysis via BackgroundTasks", e)
 
@@ -332,13 +334,19 @@ async def get_submission_detail(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    from ..services.assessment_builder import (
+        compute_submission_delta,
+        extract_submission_validity,
+        serialize_ai_assessment,
+    )
+
     sub = (
         await db.execute(select(Submission).where(Submission.id == submission_id))
     ).scalar_one_or_none()
     if not sub:
         raise HTTPException(status_code=404, detail="Submission not found")
 
-    can_view, _ = await _can_view_submission(db, user, sub)
+    can_view, is_teacher_reviewer = await _can_view_submission(db, user, sub)
     if not can_view:
         raise HTTPException(status_code=403, detail="Not permitted to view this submission")
 
@@ -368,6 +376,27 @@ async def get_submission_detail(
             "rhythm_data": rj.get("rhythm_data", {}),
         }
 
+    prior_subs = (
+        await db.execute(
+            select(Submission)
+            .where(
+                Submission.assignment_id == sub.assignment_id,
+                Submission.student_id == sub.student_id,
+                Submission.id != sub.id,
+                Submission.status.in_(["analyzed", "reviewed"]),
+            )
+            .order_by(Submission.attempt_number.desc())
+            .limit(5)
+        )
+    ).scalars().all()
+
+    attempt_delta = compute_submission_delta(sub, list(prior_subs))
+    validity = extract_submission_validity(sub)
+    ai_status, ai_payload = serialize_ai_assessment(
+        sub.ai_assessment, include_teacher=is_teacher_reviewer
+    )
+    summary.ai_assessment_status = ai_status
+
     ref_track = sub.assignment.reference_track if sub.assignment else None
     return SubmissionDetailOut(
         **summary.model_dump(),
@@ -378,8 +407,42 @@ async def get_submission_detail(
         reviewer_name=sub.reviewer.name if sub.reviewer else None,
         comparison=sub.comparison_json,
         analysis_result=analysis_result,
+        validity=validity,
+        attempt_delta=attempt_delta,
+        prior_attempts=[_serialize_submission_summary(p) for p in prior_subs],
+        ai_assessment=ai_payload,
         comments=[_serialize_comment(c) for c in (sub.comments or [])],
     )
+
+
+@router.post("/submissions/{submission_id}/ai-assessment/regenerate", response_model=SubmissionDetailOut)
+async def regenerate_submission_ai_assessment(
+    submission_id: uuid.UUID,
+    force: bool = False,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    from tasks.analyze_task import dispatch_ai_assessment
+
+    from ..services.assessment_builder import request_submission_ai_assessment_async
+
+    sub = (
+        await db.execute(select(Submission).where(Submission.id == submission_id))
+    ).scalar_one_or_none()
+    if not sub:
+        raise HTTPException(status_code=404, detail="Submission not found")
+
+    can_view, _ = await _can_view_submission(db, user, sub)
+    if not can_view:
+        raise HTTPException(status_code=403, detail="Not permitted to access this submission")
+    if sub.status not in ("analyzed", "reviewed"):
+        raise HTTPException(status_code=400, detail="Audio analysis must finish before generating AI insights")
+
+    _, should_dispatch = await request_submission_ai_assessment_async(db, sub, force=force)
+    if should_dispatch:
+        dispatch_ai_assessment(kind="submission", target_id=str(sub.id), force=force)
+    await db.refresh(sub)
+    return await get_submission_detail(submission_id=submission_id, user=user, db=db)
 
 
 @router.put("/submissions/{submission_id}/review", response_model=SubmissionDetailOut)

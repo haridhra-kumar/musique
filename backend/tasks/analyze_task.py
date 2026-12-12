@@ -121,6 +121,11 @@ def process_analysis(analysis_id: str, storage_key: str) -> dict:
         _populate_analysis_from_result(session, analysis, result)
         session.commit()
         logger.info("Analysis %s completed: score=%d", analysis_id, result["overall_score"])
+        from app.services.assessment_builder import enqueue_analysis_ai_assessment_sync
+
+        _, should_dispatch = enqueue_analysis_ai_assessment_sync(session, analysis_id)
+        if should_dispatch:
+            dispatch_ai_assessment(kind="analysis", target_id=analysis_id)
         return {"status": "completed", "score": result["overall_score"]}
 
     except Exception as e:
@@ -284,6 +289,11 @@ def process_submission_analysis(submission_id: str) -> dict:
         sub.error_message = None
         session.commit()
         logger.info("Submission %s analyzed successfully", submission_id)
+        from app.services.assessment_builder import enqueue_submission_ai_assessment_sync
+
+        _, should_dispatch = enqueue_submission_ai_assessment_sync(session, submission_id)
+        if should_dispatch:
+            dispatch_ai_assessment(kind="submission", target_id=submission_id)
         return {"status": "analyzed", "score": sub.overall_comparison_score}
 
     except Exception as e:
@@ -319,6 +329,98 @@ def process_submission_analysis(submission_id: str) -> dict:
                     os.remove(p)
                 except Exception:
                     pass
+
+
+def process_analysis_ai_assessment(analysis_id: str, *, force: bool = False) -> dict:
+    from app.services.assessment_builder import generate_analysis_ai_assessment_sync
+
+    with SyncSession() as session:
+        rec = generate_analysis_ai_assessment_sync(session, analysis_id, force=force)
+        return {"status": rec.status if rec else "skipped"}
+
+
+def process_submission_ai_assessment(submission_id: str, *, force: bool = False) -> dict:
+    from app.services.assessment_builder import generate_submission_ai_assessment_sync
+
+    with SyncSession() as session:
+        rec = generate_submission_ai_assessment_sync(session, submission_id, force=force)
+        return {"status": rec.status if rec else "skipped"}
+
+
+_BROKER_PROBE_LOCK_EXPIRY = 0.0
+_BROKER_PROBE_OK = False
+
+
+def is_celery_broker_available() -> bool:
+    """Fast 150ms socket check with 15s negative cache so missing local Redis fails immediately."""
+    global _BROKER_PROBE_LOCK_EXPIRY, _BROKER_PROBE_OK
+    now = time.monotonic()
+    if now < _BROKER_PROBE_LOCK_EXPIRY:
+        return _BROKER_PROBE_OK
+
+    import socket
+    from urllib.parse import urlparse
+
+    url = settings.effective_celery_broker_url or ""
+    if not url.startswith(("redis://", "rediss://")):
+        _BROKER_PROBE_OK = False
+        _BROKER_PROBE_LOCK_EXPIRY = now + 15.0
+        return False
+
+    parsed = urlparse(url)
+    host = parsed.hostname or "localhost"
+    port = parsed.port or 6379
+    try:
+        with socket.create_connection((host, port), timeout=0.15):
+            # Also ensure redis-py version satisfies kombu when Redis port is open
+            conn = celery_app.connection()
+            conn.ensure_connection(max_retries=0)
+            conn.release()
+            _BROKER_PROBE_OK = True
+            _BROKER_PROBE_LOCK_EXPIRY = now + 5.0
+            return True
+    except Exception:
+        _BROKER_PROBE_OK = False
+        _BROKER_PROBE_LOCK_EXPIRY = now + 15.0
+        return False
+
+
+def dispatch_ai_assessment(*, kind: str, target_id: str, force: bool = False) -> None:
+    """Trigger LLM interpretation asynchronously without blocking audio completion."""
+    if not settings.llm_enabled:
+        return
+    if is_celery_broker_available():
+        try:
+            if kind == "submission":
+                run_submission_ai_assessment.apply_async(args=(target_id,), kwargs={"force": force}, retry=False)
+            else:
+                run_analysis_ai_assessment.apply_async(args=(target_id,), kwargs={"force": force}, retry=False)
+            return
+        except Exception:
+            pass
+
+    import threading
+
+    fn = (
+        process_submission_ai_assessment
+        if kind == "submission"
+        else process_analysis_ai_assessment
+    )
+    t = threading.Thread(
+        target=lambda: _safe_run_ai_thread(fn, kind, target_id, force=force),
+        daemon=True,
+    )
+    t.start()
+
+
+_dispatch_ai_assessment = dispatch_ai_assessment
+
+
+def _safe_run_ai_thread(fn, kind: str, target_id: str, *, force: bool = False) -> None:
+    try:
+        fn(target_id, force=force)
+    except Exception as exc:
+        logger.warning("Async AI assessment failed (%s %s): %s", kind, target_id, exc)
 
 
 @celery_app.task(name="tasks.analyze_task.run_analysis", bind=True, max_retries=2)
@@ -357,6 +459,16 @@ def run_submission_analysis(self, submission_id: str) -> dict:
         if isinstance(e, (ConnectionError, TimeoutError)) and self.request.retries < self.max_retries:
             raise self.retry(exc=e, countdown=15)
         raise
+
+
+@celery_app.task(name="tasks.analyze_task.run_analysis_ai_assessment")
+def run_analysis_ai_assessment(analysis_id: str, force: bool = False) -> dict:
+    return process_analysis_ai_assessment(analysis_id, force=force)
+
+
+@celery_app.task(name="tasks.analyze_task.run_submission_ai_assessment")
+def run_submission_ai_assessment(submission_id: str, force: bool = False) -> dict:
+    return process_submission_ai_assessment(submission_id, force=force)
 
 
 def run_analysis_background(analysis_id: str, storage_key: str) -> dict:

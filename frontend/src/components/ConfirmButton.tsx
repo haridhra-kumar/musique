@@ -31,7 +31,7 @@ export default function ConfirmButton({
             setConfirming(false);
             onConfirm();
           }}
-          className="px-2 py-0.5 rounded text-[11px] font-medium bg-[#B87979]/20 text-error border border-[#B87979] hover:bg-[#B87979]/30 cursor-pointer"
+          className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#D9541E]/20 text-error border border-[#D9541E] hover:bg-[#D9541E]/30 cursor-pointer"
         >
           {confirmLabel}
         </button>

@@ -90,18 +90,18 @@ export default function Progress() {
               <AreaChart data={progressData} margin={{ top: 5, right: 5, left: -25, bottom: 0 }}>
                 <defs>
                   <linearGradient id="progGold" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#9BAA9A" stopOpacity={0.28} />
-                    <stop offset="100%" stopColor="#9BAA9A" stopOpacity={0} />
+                    <stop offset="0%" stopColor="#3F7D52" stopOpacity={0.28} />
+                    <stop offset="100%" stopColor="#3F7D52" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid stroke="#273241" />
-                <XAxis dataKey="week" stroke="#2E3A4A" tick={{ fontSize: 11, fill: "#8E9AA8" }} />
-                <YAxis domain={[0, 100]} stroke="#2E3A4A" tick={{ fontSize: 11, fill: "#8E9AA8" }} tickFormatter={(v) => `${v}%`} />
-                <Tooltip contentStyle={{ background: "#171D25", border: "1px solid rgba(234,224,200,0.22)", borderRadius: "6px", color: "#F3EBDD", fontSize: "12px" }} />
-                <Area type="monotone" dataKey="avg_overall" stroke="#9BAA9A" fill="url(#progGold)" strokeWidth={1.8} name="Overall"
-                  dot={{ r: 3, fill: "#EAE0C8", strokeWidth: 0 }} />
-                <Line type="monotone" dataKey="avg_pitch" stroke="#EAE0C8" strokeWidth={1.4} dot={false} name="Pitch" />
-                <Line type="monotone" dataKey="avg_rhythm" stroke="#B87979" strokeWidth={1.5} dot={false} strokeDasharray="4 4" name="Rhythm" />
+                <CartesianGrid stroke="#EFE8DA" />
+                <XAxis dataKey="week" stroke="#E6DECD" tick={{ fontSize: 11, fill: "#6E6A60" }} />
+                <YAxis domain={[0, 100]} stroke="#E6DECD" tick={{ fontSize: 11, fill: "#6E6A60" }} tickFormatter={(v) => `${v}%`} />
+                <Tooltip contentStyle={{ background: "#FFFDF7", border: "1px solid rgba(20, 20, 20,0.22)", borderRadius: "12px", color: "#2A2A2A", fontSize: "12px" }} />
+                <Area type="monotone" dataKey="avg_overall" stroke="#3F7D52" fill="url(#progGold)" strokeWidth={1.8} name="Overall"
+                  dot={{ r: 3, fill: "#141414", strokeWidth: 0 }} />
+                <Line type="monotone" dataKey="avg_pitch" stroke="#141414" strokeWidth={1.4} dot={false} name="Pitch" />
+                <Line type="monotone" dataKey="avg_rhythm" stroke="#D9541E" strokeWidth={1.5} dot={false} strokeDasharray="4 4" name="Rhythm" />
               </AreaChart>
             </ResponsiveContainer>
           </div>

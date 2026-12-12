@@ -72,8 +72,8 @@ export default function OrgAdminDashboard() {
               Share this code with students to join your studio, or create targeted invitations on the Teachers &amp; Students pages.
             </p>
           </div>
-          <div className="flex items-center gap-3">
-            <span className="font-mono text-[16px] text-accent px-3.5 py-1.5 rounded bg-bg-input border border-border">
+          <div className="flex items-center gap-3 flex-wrap">
+            <span className="font-mono text-[15px] font-semibold text-accent px-4 py-1.5 rounded-full bg-[#F3EDE1] border border-border-soft">
               {org.join_code}
             </span>
             <Link to="/org/settings">
@@ -86,7 +86,7 @@ export default function OrgAdminDashboard() {
       <motion.div variants={fadeIn} className="card">
         <div className="flex items-center justify-between mb-4">
           <p className="card-title !mb-0">Classes &amp; Batches</p>
-          <Link to="/classes" className="text-[12px] text-accent hover:text-accent-hover">
+          <Link to="/classes" className="text-[12px] font-medium text-accent hover:text-accent-hover">
             View all →
           </Link>
         </div>
@@ -101,7 +101,7 @@ export default function OrgAdminDashboard() {
               <Link
                 key={c.id}
                 to={`/classes/${c.id}`}
-                className="rounded-md p-4 border border-border bg-bg-input hover:border-accent transition-colors block"
+                className="rounded-2xl p-4 border border-border-soft bg-[#FBF8F1] hover:border-accent hover:bg-[#F3EDE1] transition-colors block"
               >
                 <p className="text-[14px] font-medium text-text-primary truncate">{c.name}</p>
                 <p className="text-[12px] text-text-dim mt-1">

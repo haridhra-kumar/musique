@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { motion } from "framer-motion";
 import { assignmentsApi, classesApi } from "../lib/api";
 import SecureAudioPlayer from "../components/SecureAudioPlayer";
+import { extractAudioFromVideo, isVideoFile } from "../lib/videoToAudio";
 import type {
   AssignmentDetail,
   PracticeClass,
@@ -101,8 +102,16 @@ export default function CreateAssignmentPage() {
     mutationFn: async (publishStatus: "draft" | "published") => {
       let trackIdToUse = referenceTrackId || undefined;
       if (refFile) {
+        let uploadRefFile = refFile;
+        if (isVideoFile(refFile)) {
+          try {
+            uploadRefFile = await extractAudioFromVideo(refFile);
+          } catch {
+            uploadRefFile = refFile;
+          }
+        }
         const trackRes = await assignmentsApi.uploadReferenceTrack(
-          refFile,
+          uploadRefFile,
           refTitle.trim() || title.trim() || refFile.name
         );
         trackIdToUse = trackRes.data.id;
@@ -192,7 +201,7 @@ export default function CreateAssignmentPage() {
       )}
 
       {error && (
-        <div className="mb-4 px-3.5 py-2.5 rounded-md border border-[#B87979] bg-[#B87979]/15 text-[12px] text-error">
+        <div className="mb-4 px-4 py-3 rounded-2xl border border-[#D9541E] bg-[#D9541E]/15 text-[12px] text-error">
           {error}
         </div>
       )}
@@ -371,7 +380,7 @@ export default function CreateAssignmentPage() {
             </div>
 
             {targetMode === "selected_students" && (
-              <div className="rounded-md border border-border bg-bg-input p-3 max-h-48 overflow-y-auto space-y-2">
+              <div className="rounded-2xl border border-border-soft bg-[#FBF8F1] p-3.5 max-h-48 overflow-y-auto space-y-2">
                 {!classDetail || classDetail.students.length === 0 ? (
                   <p className="text-[12px] text-text-dim">Select a class that has enrolled students first.</p>
                 ) : (
@@ -381,7 +390,7 @@ export default function CreateAssignmentPage() {
                         type="checkbox"
                         checked={selectedStudentIds.includes(s.id)}
                         onChange={() => toggleStudent(s.id)}
-                        className="accent-[#9BAA9A]"
+                        className="accent-[#3F7D52]"
                       />
                       <span>{s.name}</span>
                       <span className="text-[11px] text-text-faint">({s.email})</span>
@@ -397,14 +406,14 @@ export default function CreateAssignmentPage() {
               type="checkbox"
               checked={allowResubmission}
               onChange={(e) => setAllowResubmission(e.target.checked)}
-              className="accent-[#9BAA9A]"
+              className="accent-[#3F7D52]"
             />
             Allow students to record multiple attempts and improve over time
           </label>
         </div>
 
         {/* Step 6: What Students Will See */}
-        <div className="card space-y-2.5" style={{ borderColor: "rgba(155,170,154,0.35)" }}>
+        <div className="card space-y-2.5" style={{ borderColor: "rgba(63, 125, 82, 0.35)" }}>
           <div className="flex items-center gap-2">
             <span className="h-badge !text-accent">Step 6 · Preview</span>
             <p className="card-title !mb-0">What Students Will See After Publishing</p>

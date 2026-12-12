@@ -112,13 +112,14 @@ export default function Register() {
   return (
     <div className="min-h-screen flex flex-col bg-bg-primary">
       {/* Topbar */}
-      <header className="h-14 bg-[#171D25] border-b border-border px-6 md:px-8 flex items-center justify-between shrink-0">
-        <span className="logo-serif text-lg">
+      <header className="h-14 bg-[#FFFDF7] border-b border-border px-6 md:px-8 flex items-center justify-between shrink-0">
+        <Link to="/" className="logo-serif text-lg flex items-center gap-2">
+          <span className="diamond" aria-hidden="true" />
           musique<span>.</span>
-        </span>
+        </Link>
         <Link
           to="/login"
-          className="text-[13px] text-text-dim hover:text-[#9BAA9A] transition-colors"
+          className="text-[13px] text-text-dim hover:text-[#3F7D52] transition-colors font-medium"
         >
           Sign in
         </Link>
@@ -142,21 +143,21 @@ export default function Register() {
           >
             <polyline
               fill="none"
-              stroke="#B87979"
+              stroke="#D9541E"
               strokeWidth="1.4"
               strokeDasharray="4 3"
               points="0,20 25,12 50,22 75,10 100,24 125,15 150,20 175,8 200,26 225,16 250,20 275,11 300,25 325,16 350,22 380,14"
             />
             <polyline
               fill="none"
-              stroke="#9BAA9A"
+              stroke="#3F7D52"
               strokeWidth="1.8"
               points="0,22 25,14 50,24 75,12 100,26 125,17 150,23 175,10 200,28 225,18 250,22 275,13 300,27 325,18 350,24 380,16"
             />
           </svg>
 
           <div className="mb-6">
-            <h1 className="page-title !text-[22px]">Create your account</h1>
+            <h1 className="page-title !text-[24px]">Create your account</h1>
             <p className="page-sub">Practice solo, teach independently, or run a studio.</p>
           </div>
 
@@ -176,10 +177,10 @@ export default function Register() {
                   setRole(opt.id);
                   setError("");
                 }}
-                className={`py-2 px-2 rounded-md text-[12px] border transition-colors cursor-pointer ${
+                className={`py-2 px-2 rounded-full text-[12px] border transition-colors cursor-pointer ${
                   role === opt.id
-                    ? "bg-[#EAE0C8] border-[#EAE0C8] text-[#171D25] font-semibold"
-                    : "bg-bg-card border-border text-text-dim hover:text-[#EAE0C8]"
+                    ? "bg-[#141414] border-[#141414] text-[#FFFDF7] font-semibold"
+                    : "bg-bg-card border-border text-text-dim hover:text-[#141414]"
                 }`}
               >
                 {opt.label}
@@ -191,10 +192,10 @@ export default function Register() {
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              className="mb-4 px-3 py-2.5 rounded-md text-[13px] text-[#DFACAC]"
+              className="mb-4 px-3.5 py-2.5 rounded-2xl text-[13px] text-[#B23A0E]"
               style={{
-                background: "rgba(184,121,121,0.18)",
-                border: "1px solid #B87979",
+                background: "rgba(217, 84, 30, 0.16)",
+                border: "1px solid #D9541E",
               }}
             >
               {error}
@@ -258,10 +259,10 @@ export default function Register() {
                   <button
                     type="button"
                     onClick={() => setTeacherMode("independent")}
-                    className={`py-1.5 px-2 rounded text-[11px] border transition-colors cursor-pointer ${
+                    className={`py-1.5 px-2 rounded-full text-[11px] border transition-colors cursor-pointer ${
                       teacherMode === "independent"
-                        ? "bg-[#9BAA9A] border-[#9BAA9A] text-[#171D25] font-semibold"
-                        : "bg-bg-input border-border text-text-dim hover:text-[#EAE0C8]"
+                        ? "bg-[#3F7D52] border-[#3F7D52] text-[#FFFDF7] font-semibold"
+                        : "bg-bg-input border-border text-text-dim hover:text-[#141414]"
                     }`}
                   >
                     Independent Teacher
@@ -269,10 +270,10 @@ export default function Register() {
                   <button
                     type="button"
                     onClick={() => setTeacherMode("organisation")}
-                    className={`py-1.5 px-2 rounded text-[11px] border transition-colors cursor-pointer ${
+                    className={`py-1.5 px-2 rounded-full text-[11px] border transition-colors cursor-pointer ${
                       teacherMode === "organisation"
-                        ? "bg-[#9BAA9A] border-[#9BAA9A] text-[#171D25] font-semibold"
-                        : "bg-bg-input border-border text-text-dim hover:text-[#EAE0C8]"
+                        ? "bg-[#3F7D52] border-[#3F7D52] text-[#FFFDF7] font-semibold"
+                        : "bg-bg-input border-border text-text-dim hover:text-[#141414]"
                     }`}
                   >
                     Have Org Invite Code
@@ -307,10 +308,10 @@ export default function Register() {
                           className="text-[11px] mt-1.5 font-medium"
                           style={{
                             color: codeStatus.checking
-                              ? "#8E9AA8"
+                              ? "#6E6A60"
                               : codeStatus.available === false
-                              ? "#DFACAC"
-                              : "#9BAA9A",
+                              ? "#B23A0E"
+                              : "#3F7D52",
                           }}
                         >
                           {codeStatus.checking

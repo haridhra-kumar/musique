@@ -86,7 +86,7 @@ export default function Settings() {
 
         {packsLoading ? (
           <div className="grid sm:grid-cols-2 gap-3">
-            {[1, 2, 3, 4].map((i) => <div key={i} className="rounded-md h-24 animate-pulse bg-[#202833]" />)}
+            {[1, 2, 3, 4].map((i) => <div key={i} className="rounded-2xl h-24 animate-pulse bg-[#F3EDE1]" />)}
           </div>
         ) : packs.length === 0 ? (
           <p className="text-[13px] text-text-dim text-center py-6">No packs available</p>
@@ -94,7 +94,7 @@ export default function Settings() {
           <div className="grid sm:grid-cols-2 gap-3">
             {packs.map((pack) => (
               <div key={pack.id}
-                className="rounded-md p-4 border border-border bg-bg-input transition-colors hover:border-accent group">
+                className="rounded-2xl p-4 border border-border-soft bg-[#FBF8F1] transition-colors hover:border-ink group">
                 <div className="flex items-start justify-between mb-3">
                   <div>
                     <p className="text-[13px] text-text-secondary group-hover:text-accent transition-colors">{pack.name}</p>

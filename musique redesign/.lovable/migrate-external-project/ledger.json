@@ -1,0 +1,5 @@
+[
+ {"capability":"frontend code (22 routes, components, styles)","source":"musique-frontend.zip","outcome":"migrated to TanStack Router","status":"verified","next_action":"none"},
+ {"capability":"backend API (auth, analysis, classes, assignments, media)","source":"external API at VITE_API_URL (not in archive)","outcome":"preserved; frontend keeps calling it","status":"pending","next_action":"user supplies the backend's public URL"},
+ {"capability":"database and user accounts","source":"owned by external backend (not in archive)","outcome":"cannot migrate without backend code/exports","status":"pending","next_action":"user decides whether to supply backend code and data exports"}
+]

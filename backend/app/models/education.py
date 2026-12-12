@@ -286,6 +286,13 @@ class Submission(Base):
         lazy="selectin",
         order_by="SubmissionFeedbackComment.start_seconds",
     )
+    ai_assessment = relationship(
+        "AIAssessment",
+        back_populates="submission",
+        uselist=False,
+        lazy="selectin",
+        cascade="all, delete-orphan",
+    )
 
 
 class SubmissionFeedbackComment(Base):
@@ -311,3 +318,31 @@ class SubmissionFeedbackComment(Base):
 
     submission = relationship("Submission", back_populates="comments")
     teacher = relationship("User", lazy="selectin")
+
+
+class AIAssessment(Base):
+    __tablename__ = "ai_assessments"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    submission_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("submissions.id", ondelete="CASCADE"), nullable=True, unique=True, index=True
+    )
+    analysis_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("analyses.id", ondelete="CASCADE"), nullable=True, unique=True, index=True
+    )
+    status: Mapped[str] = mapped_column(
+        String(20), default="not_started", nullable=False, index=True
+    )  # not_started | queued | processing | completed | failed | unavailable
+    prompt_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    input_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    provider: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    model: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    payload_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    submission = relationship("Submission", back_populates="ai_assessment")
+    analysis = relationship("Analysis", back_populates="ai_assessment")

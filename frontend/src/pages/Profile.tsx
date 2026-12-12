@@ -50,16 +50,16 @@ export default function Profile() {
 
   const getPackGradient = (index: number): string => {
     const gradients = [
-      "linear-gradient(135deg, #202833, #171D25)",
-      "linear-gradient(135deg, rgba(155, 170, 154, 0.14), #171D25)",
-      "linear-gradient(135deg, rgba(184, 121, 121, 0.14), #171D25)",
-      "linear-gradient(135deg, rgba(234, 224, 200, 0.10), #171D25)",
+      "linear-gradient(135deg, #F3EDE1, #FFFDF7)",
+      "linear-gradient(135deg, rgba(63, 125, 82, 0.14), #FFFDF7)",
+      "linear-gradient(135deg, rgba(217, 84, 30, 0.14), #FFFDF7)",
+      "linear-gradient(135deg, rgba(20, 20, 20, 0.10), #FFFDF7)",
     ];
     return gradients[index % gradients.length];
   };
 
   const getPackAccent = (index: number): string => {
-    const accents = ["#EAE0C8", "#9BAA9A", "#B87979", "#F3EBDD"];
+    const accents = ["#141414", "#3F7D52", "#D9541E", "#2A2A2A"];
     return accents[index % accents.length];
   };
 
@@ -74,9 +74,9 @@ export default function Profile() {
       <motion.div variants={item} className="card p-6 md:p-8">
         <div className="flex items-start gap-5">
           <div
-            className="w-20 h-20 rounded-2xl flex items-center justify-center text-3xl font-bold shrink-0 text-[#171D25]"
+            className="w-20 h-20 rounded-2xl flex items-center justify-center text-3xl font-bold shrink-0 text-[#FFFDF7]"
             style={{
-              background: "linear-gradient(135deg, #EAE0C8, #9BAA9A)",
+              background: "linear-gradient(135deg, #141414, #3F7D52)",
             }}
           >
             {user?.name?.charAt(0).toUpperCase() || "U"}
@@ -86,9 +86,9 @@ export default function Profile() {
             <p className="text-text-dim text-sm mt-0.5">{user?.email || ""}</p>
 
             <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="rounded-xl p-4 bg-[#202833] border border-border">
+              <div className="rounded-2xl p-4 bg-[#F3EDE1] border border-border-soft">
                 <div className="flex items-center gap-2 mb-1">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#EAE0C8" strokeWidth="2">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#141414" strokeWidth="2">
                     <circle cx="12" cy="12" r="10" />
                     <path d="M12 6v12M15 9.5c-.8-.8-3.5-1.3-4.5 0s1 3 2 3.5 3 1 2 2.5-3.7.8-4.5 0" />
                   </svg>
@@ -96,9 +96,9 @@ export default function Profile() {
                 </div>
                 <p className="text-3xl font-bold text-text-primary">{user?.credits ?? 0}</p>
               </div>
-              <div className="rounded-xl p-4 bg-[#202833] border border-[#9BAA9A]/35">
+              <div className="rounded-2xl p-4 bg-[#F3EDE1] border border-[#3F7D52]/35">
                 <div className="flex items-center gap-2 mb-1">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9BAA9A" strokeWidth="2">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#3F7D52" strokeWidth="2">
                     <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
                     <circle cx="12" cy="7" r="4" />
                   </svg>
@@ -112,16 +112,16 @@ export default function Profile() {
       </motion.div>
 
       {/* Credit packs */}
-      <motion.div variants={item} className="glass rounded-2xl p-6 md:p-8">
+      <motion.div variants={item} className="card p-6 md:p-8">
         <div className="mb-6">
-          <h2 className="text-lg font-semibold gradient-text-blue">Buy Credits</h2>
+          <h2 className="text-lg font-semibold text-text-primary">Buy Credits</h2>
           <p className="text-text-muted text-sm mt-1">Each analysis uses 1 credit. Choose a pack below.</p>
         </div>
 
         {packsLoading ? (
           <div className="grid sm:grid-cols-2 gap-4">
             {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="rounded-2xl h-40 animate-pulse" style={{ background: "rgba(255,255,255,0.03)" }} />
+              <div key={i} className="rounded-2xl h-40 animate-pulse bg-[#E3D9C6]/60" />
             ))}
           </div>
         ) : packs.length === 0 ? (
@@ -138,11 +138,11 @@ export default function Profile() {
                   className="rounded-2xl p-5 transition-all cursor-pointer group"
                   style={{
                     background: getPackGradient(i),
-                    border: `1px solid ${accent}30`,
+                    border: `1px solid ${accent}38`,
                   }}
                   whileHover={{
                     scale: 1.02,
-                    boxShadow: `0 0 25px ${accent}20`,
+                    boxShadow: `0 6px 20px ${accent}18`,
                   }}
                   whileTap={{ scale: 0.98 }}
                 >
@@ -174,10 +174,9 @@ export default function Profile() {
                     <motion.button
                       onClick={() => purchaseMutation.mutate(pack.id)}
                       disabled={purchaseMutation.isPending}
-                      className="px-4 py-2 rounded-xl text-sm font-medium transition-all text-white disabled:opacity-50"
+                      className="px-4 py-2 rounded-full text-sm font-medium transition-all text-[#FFFDF7] disabled:opacity-50"
                       style={{
-                        background: `linear-gradient(135deg, ${accent}, ${accent}cc)`,
-                        boxShadow: `0 4px 15px ${accent}30`,
+                        background: accent,
                       }}
                       whileHover={{ scale: 1.05 }}
                       whileTap={{ scale: 0.95 }}
@@ -197,8 +196,8 @@ export default function Profile() {
             animate={{ opacity: 1, y: 0 }}
             className="mt-4 p-3 rounded-xl text-sm text-center text-success"
             style={{
-              background: "rgba(155, 170, 154, 0.25)",
-              border: "1px solid #9BAA9A",
+              background: "rgba(63, 125, 82, 0.25)",
+              border: "1px solid #3F7D52",
             }}
           >
             Credits purchased successfully! Your new balance: {user?.credits ?? 0}
@@ -211,8 +210,8 @@ export default function Profile() {
             animate={{ opacity: 1, y: 0 }}
             className="mt-4 p-3 rounded-xl text-sm text-center text-error"
             style={{
-              background: "rgba(184, 121, 121, 0.18)",
-              border: "1px solid #B87979",
+              background: "rgba(217, 84, 30, 0.18)",
+              border: "1px solid #D9541E",
             }}
           >
             Purchase failed. Please try again.
@@ -221,8 +220,8 @@ export default function Profile() {
       </motion.div>
 
       {/* Account section */}
-      <motion.div variants={item} className="glass rounded-2xl p-6 md:p-8">
-        <h2 className="text-lg font-semibold gradient-text-blue mb-4">Account Settings</h2>
+      <motion.div variants={item} className="card p-6 md:p-8">
+        <h2 className="text-lg font-semibold text-text-primary mb-4">Account Settings</h2>
         <div className="space-y-4">
           <div>
             <label className="block text-sm font-medium text-text-secondary mb-1.5">Full Name</label>
@@ -230,7 +229,7 @@ export default function Profile() {
               type="text"
               value={user?.name || ""}
               readOnly
-              className="input-field bg-white/[0.02] cursor-default"
+              className="input-field bg-[#F6F1E6] cursor-default"
             />
           </div>
           <div>
@@ -239,7 +238,7 @@ export default function Profile() {
               type="email"
               value={user?.email || ""}
               readOnly
-              className="input-field bg-white/[0.02] cursor-default"
+              className="input-field bg-[#F6F1E6] cursor-default"
             />
           </div>
           <p className="text-xs text-text-muted">

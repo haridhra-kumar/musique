@@ -259,17 +259,17 @@ export default function Upload() {
                   return (
                     <div key={step.label} className="flex items-center gap-2.5 text-[12px]">
                       {done ? (
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#9BAA9A" strokeWidth="2.5" className="shrink-0">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#3F7D52" strokeWidth="2.5" className="shrink-0">
                           <polyline points="20 6 9 17 4 12" />
                         </svg>
                       ) : active ? (
                         <motion.div className="w-[13px] h-[13px] flex items-center justify-center shrink-0">
-                          <motion.div className="w-1.5 h-1.5 rounded-full bg-[#9BAA9A]"
+                          <motion.div className="w-1.5 h-1.5 rounded-full bg-[#3F7D52]"
                             animate={{ scale: [1, 1.5, 1] }} transition={{ duration: 1, repeat: Infinity }} />
                         </motion.div>
                       ) : (
                         <div className="w-[13px] h-[13px] flex items-center justify-center shrink-0">
-                          <div className="w-1 h-1 rounded-full bg-[#697583]" />
+                          <div className="w-1 h-1 rounded-full bg-[#8A8476]" />
                         </div>
                       )}
                       <span className={done ? "text-text-soft" : active ? "text-text-secondary" : "text-text-faint"}>
@@ -285,7 +285,7 @@ export default function Upload() {
 
         {state === "done" && (
           <motion.div key="done" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="card !p-12 text-center">
-            <motion.svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#9BAA9A" strokeWidth="2"
+            <motion.svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#3F7D52" strokeWidth="2"
               className="mx-auto mb-3" initial={{ scale: 0 }} animate={{ scale: 1 }}>
               <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" />
             </motion.svg>
@@ -296,7 +296,7 @@ export default function Upload() {
 
         {state === "error" && (
           <motion.div key="error" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="card !p-12 text-center">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#B87979" strokeWidth="1.7" className="mx-auto mb-3">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#D9541E" strokeWidth="1.7" className="mx-auto mb-3">
               <circle cx="12" cy="12" r="10" /><line x1="15" y1="9" x2="9" y2="15" /><line x1="9" y1="9" x2="15" y2="15" />
             </svg>
             <p className="text-[14px] text-error font-medium">Something went wrong</p>

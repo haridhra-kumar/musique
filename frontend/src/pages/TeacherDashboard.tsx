@@ -146,14 +146,14 @@ export default function TeacherDashboard() {
           role="button"
           tabIndex={0}
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); navigate("/reviews"); } }}
-          className="metric cursor-pointer hover:border-[#B87979] transition-colors"
-          style={pendingQueue.length > 0 ? { borderColor: "#B87979", background: "rgba(184,121,121,0.12)" } : undefined}
+          className="metric cursor-pointer hover:border-[#D9541E] transition-colors"
+          style={pendingQueue.length > 0 ? { borderColor: "#D9541E", background: "rgba(217, 84, 30, 0.12)" } : undefined}
         >
           <p className="metric-label">Waiting for feedback</p>
-          <p className="metric-val" style={{ color: pendingQueue.length > 0 ? "#DFACAC" : "#EAE0C8" }}>
+          <p className="metric-val" style={{ color: pendingQueue.length > 0 ? "#B23A0E" : "#141414" }}>
             {data?.pending_submissions_count ?? 0}
           </p>
-          <p className="text-[11px]" style={{ color: pendingQueue.length > 0 ? "#DFACAC" : "#9BAA9A" }}>
+          <p className="text-[11px]" style={{ color: pendingQueue.length > 0 ? "#B23A0E" : "#3F7D52" }}>
             {pendingQueue.length > 0 ? "Open review queue →" : "All caught up"}
           </p>
         </div>
@@ -167,24 +167,24 @@ export default function TeacherDashboard() {
           <p className="metric-val">{data?.active_assignments_count ?? 0}</p>
           <p className="text-[11px] text-text-faint">Published tasks</p>
         </div>
-        <div className="metric" style={{ borderColor: "rgba(155,170,154,0.32)" }}>
+        <div className="metric" style={{ borderColor: "rgba(63, 125, 82, 0.32)" }}>
           <p className="metric-label">Reviewed recently</p>
-          <p className="metric-val" style={{ color: "#9BAA9A" }}>{data?.recently_reviewed.length ?? 0}</p>
-          <p className="text-[11px] text-[#9BAA9A]">Latest feedback shared</p>
+          <p className="metric-val" style={{ color: "#3F7D52" }}>{data?.recently_reviewed.length ?? 0}</p>
+          <p className="text-[11px] text-[#3F7D52]">Latest feedback shared</p>
         </div>
       </motion.div>
 
       {/* Priority Action Card: Pending Student Submissions */}
       {pendingQueue.length > 0 && (
-        <motion.div variants={fadeIn} className="card mb-6" style={{ borderColor: "rgba(184,121,121,0.45)" }}>
+        <motion.div variants={fadeIn} className="card mb-6" style={{ borderColor: "rgba(217, 84, 30, 0.45)" }}>
           <div className="flex items-center justify-between mb-3">
             <div>
-              <p className="card-title !mb-0 !text-[#DFACAC]">Ready for Your Feedback ({pendingQueue.length})</p>
+              <p className="card-title !mb-0 !text-[#B23A0E]">Ready for Your Feedback ({pendingQueue.length})</p>
               <p className="text-[12px] text-text-dim mt-0.5">
                 Listen to student practice recordings and leave timestamped coaching notes.
               </p>
             </div>
-            <Link to="/reviews" className="text-[12px] text-[#9BAA9A] hover:text-[#EAE0C8]">
+            <Link to="/reviews" className="text-[12px] text-[#3F7D52] hover:text-[#141414]">
               View all →
             </Link>
           </div>
@@ -249,7 +249,7 @@ export default function TeacherDashboard() {
                 tabIndex={0}
                 onClick={() => navigate(`/classes/${cls.id}`)}
                 onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); navigate(`/classes/${cls.id}`); } }}
-                className="rounded-md p-4 border border-border bg-bg-input hover:border-accent transition-colors cursor-pointer flex flex-col justify-between gap-3"
+                className="rounded-2xl p-4 border border-border-soft bg-[#FBF8F1] hover:border-accent hover:bg-[#F3EDE1] transition-colors cursor-pointer flex flex-col justify-between gap-3"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2 mb-1.5">
