@@ -3,8 +3,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import { assignmentsApi, classesApi } from "../lib/api";
+import KeyModeSelector, { formatKeyModeLabel } from "../components/KeyModeSelector";
 import SecureAudioPlayer from "../components/SecureAudioPlayer";
 import { extractAudioFromVideo, isVideoFile } from "../lib/videoToAudio";
+import type { KeyMode } from "../types/analysis";
 import type {
   AssignmentDetail,
   PracticeClass,
@@ -26,6 +28,7 @@ export default function CreateAssignmentPage() {
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
   const [dueDate, setDueDate] = useState("");
   const [allowResubmission, setAllowResubmission] = useState(true);
+  const [keyMode, setKeyMode] = useState<KeyMode>("allow_octave");
 
   const [referenceTrackId, setReferenceTrackId] = useState("");
   const [refFile, setRefFile] = useState<File | null>(null);
@@ -71,6 +74,9 @@ export default function CreateAssignmentPage() {
       setSelectedStudentIds(existing.target_student_ids || []);
       setReferenceTrackId(existing.reference_track_id || "");
       setAllowResubmission(existing.allow_resubmission);
+      if (existing.key_mode) {
+        setKeyMode(existing.key_mode);
+      }
       if (existing.due_date) {
         const d = new Date(existing.due_date);
         const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
@@ -127,6 +133,7 @@ export default function CreateAssignmentPage() {
         target_student_ids: targetMode === "selected_students" ? selectedStudentIds : [],
         status: publishStatus,
         allow_resubmission: allowResubmission,
+        key_mode: keyMode,
       };
 
       if (isEdit && assignmentId) {
@@ -324,6 +331,15 @@ export default function CreateAssignmentPage() {
               )}
             </div>
           )}
+
+          <div className="pt-3 border-t border-border-soft">
+            <KeyModeSelector
+              value={keyMode}
+              onChange={setKeyMode}
+              label="Key Comparison Mode"
+              helper="Choose whether students must match the exact reference key or are permitted octave / key transposition."
+            />
+          </div>
         </div>
 
         {/* Step 4 & 5: Audience & Deadline */}
@@ -433,6 +449,9 @@ export default function CreateAssignmentPage() {
             </span>
             <span className="h-badge">
               Reference: {refFile ? refFile.name : selectedTrackObj ? selectedTrackObj.title : "None attached"}
+            </span>
+            <span className="h-badge">
+              Key Rule: {formatKeyModeLabel(keyMode)}
             </span>
             <span className="h-badge">
               Deadline: {dueDate ? new Date(dueDate).toLocaleString() : "Open (no deadline)"}

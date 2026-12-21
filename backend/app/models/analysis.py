@@ -27,6 +27,7 @@ class Analysis(Base):
     vocal_stability_score: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     # Metadata
+    key_mode: Mapped[str] = mapped_column(String(30), default="allow_octave", nullable=False)
     key_detected: Mapped[str | None] = mapped_column(String(20), nullable=True)
     octave_shift: Mapped[int | None] = mapped_column(Integer, nullable=True)
     tempo_bpm: Mapped[float | None] = mapped_column(Float, nullable=True)

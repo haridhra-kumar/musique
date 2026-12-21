@@ -1,12 +1,15 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import { useAuthStore } from "../stores/auth";
 import { authApi } from "../lib/api";
 import type { UserRole } from "../types/education";
 
 export default function Register() {
-  const [role, setRole] = useState<UserRole>("student");
+  const [searchParams] = useSearchParams();
+  const [role, setRole] = useState<UserRole>(() =>
+    searchParams.get("role") === "teacher" ? "teacher" : "student"
+  );
   const [teacherMode, setTeacherMode] = useState<"independent" | "organisation">("independent");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");

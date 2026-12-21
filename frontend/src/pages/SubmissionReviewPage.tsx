@@ -10,6 +10,7 @@ import AudioRecorder from "../components/AudioRecorder";
 import AutomatedAssessmentInsights from "../components/AutomatedAssessmentInsights";
 import ComparisonReport from "../components/ComparisonReport";
 import ConfirmButton from "../components/ConfirmButton";
+import { KeyModeBadge } from "../components/KeyModeSelector";
 import PitchWaveformVisualisation from "../components/PitchWaveformVisualisation";
 import SecureAudioPlayer, { formatSec } from "../components/SecureAudioPlayer";
 import StatusBadge from "../components/StatusBadge";
@@ -221,6 +222,7 @@ export default function SubmissionReviewPage() {
               status={sub.review_status === "reviewed" ? "reviewed" : sub.status}
               audience={isStaff ? "teacher" : "student"}
             />
+            <KeyModeBadge keyMode={sub.comparison?.key_mode ?? sub.key_mode} />
           </div>
           <p className="page-sub mt-1">
             {isStaff ? `${sub.student_name} (${sub.student_email}) · ` : ""}
@@ -600,6 +602,7 @@ export default function SubmissionReviewPage() {
         <ComparisonReport
           comparison={sub.comparison}
           comments={sub.comments}
+          keyMode={sub.key_mode}
           hasReferenceTrack={Boolean(sub.reference_media_url || sub.reference_track)}
           referenceStatus={sub.reference_track?.analysis_status}
           referenceError={sub.reference_track?.analysis_error}

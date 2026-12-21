@@ -35,7 +35,7 @@ def detect_rhythm(y: np.ndarray, sr: int) -> RhythmResult:
     onset_times = list(librosa.frames_to_time(onset_frames, sr=sr).astype(float))
 
     beat_times = beats_librosa
-    beat_confidence = 0.7
+    beat_confidence = _estimate_beat_confidence(beats_librosa, onset_env)
     tempo = tempo_librosa
 
     if cfg.USE_MADMOM:
@@ -60,6 +60,9 @@ def detect_rhythm(y: np.ndarray, sr: int) -> RhythmResult:
         except (ImportError, Exception):
             pass
 
+    if len(beat_times) < 4 or tempo <= 0:
+        beat_confidence = min(beat_confidence, 0.25)
+
     tempo_curve = _compute_tempo_curve(beat_times)
     rhythm_score = _score_beat_regularity(beat_times)
     tempo_stability = _score_tempo_stability(tempo_curve, tempo)
@@ -73,6 +76,26 @@ def detect_rhythm(y: np.ndarray, sr: int) -> RhythmResult:
         rhythm_score=rhythm_score,
         tempo_stability_score=tempo_stability,
     )
+
+
+def _estimate_beat_confidence(beat_times: list[float], onset_env: np.ndarray) -> float:
+    """Estimate genuine beat confidence from IBI consistency and onset strength."""
+    if len(beat_times) < 4:
+        return 0.20
+    gaps = np.diff(beat_times)
+    med = float(np.median(gaps))
+    if med <= 1e-6:
+        return 0.20
+    # Trimmed IBI regularity (ignores isolated pause gaps)
+    inliers = gaps[(gaps >= 0.45 * med) & (gaps <= 1.8 * med)]
+    if len(inliers) < 3:
+        return 0.25
+    rel_mad = float(np.median(np.abs(inliers - np.median(inliers))) / med)
+    ibi_score = max(0.0, min(1.0, 1.0 - rel_mad * 2.8))
+    onset_peak = float(np.percentile(onset_env, 95)) if len(onset_env) > 0 else 0.0
+    onset_med = float(np.median(onset_env)) if len(onset_env) > 0 else 0.0
+    onset_clarity = max(0.0, min(1.0, (onset_peak - onset_med) / max(0.5, onset_peak)))
+    return float(max(0.15, min(0.95, 0.70 * ibi_score + 0.30 * onset_clarity)))
 
 
 def _beat_agreement(beats_a: list[float], beats_b: list[float],

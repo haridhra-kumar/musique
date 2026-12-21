@@ -21,14 +21,27 @@ async def lifespan(app: FastAPI):
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
-        def _ensure_ai_columns(sync_conn):
+        def _ensure_columns(sync_conn):
             insp = inspect(sync_conn)
-            if "ai_assessments" in insp.get_table_names():
+            tables = set(insp.get_table_names())
+            if "ai_assessments" in tables:
                 cols = {c["name"] for c in insp.get_columns("ai_assessments")}
                 if "prompt_version" not in cols:
                     sync_conn.execute(text("ALTER TABLE ai_assessments ADD COLUMN prompt_version VARCHAR(32)"))
+            if "assignments" in tables:
+                cols = {c["name"] for c in insp.get_columns("assignments")}
+                if "key_mode" not in cols:
+                    sync_conn.execute(
+                        text("ALTER TABLE assignments ADD COLUMN key_mode VARCHAR(30) NOT NULL DEFAULT 'allow_octave'")
+                    )
+            if "analyses" in tables:
+                cols = {c["name"] for c in insp.get_columns("analyses")}
+                if "key_mode" not in cols:
+                    sync_conn.execute(
+                        text("ALTER TABLE analyses ADD COLUMN key_mode VARCHAR(30) NOT NULL DEFAULT 'allow_octave'")
+                    )
 
-        await conn.run_sync(_ensure_ai_columns)
+        await conn.run_sync(_ensure_columns)
     yield
     await engine.dispose()
 

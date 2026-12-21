@@ -240,7 +240,7 @@ def compute_submission_delta(
 def compute_analysis_delta(current: Analysis, prior_analyses: list[Analysis]) -> AttemptDeltaOut | None:
     if current.overall_score is None:
         return None
-    for prev in prior_analyses:
+    for prev in order_prior_solo_candidates(current, prior_analyses):
         if prev.id == current.id or prev.overall_score is None:
             continue
         return AttemptDeltaOut(
@@ -255,6 +255,39 @@ def compute_analysis_delta(current: Analysis, prior_analyses: list[Analysis]) ->
             if (current.tempo_score is not None and prev.tempo_score is not None) else None,
         )
     return None
+
+
+def order_prior_solo_candidates(current: Analysis, candidates: list[Analysis]) -> list[Analysis]:
+    """Order prior standalone analyses, preferring earlier takes of the same recording first."""
+    cur_name = (current.file_name or "").strip().lower()
+    same_name = [
+        p for p in candidates if p.id != current.id and (p.file_name or "").strip().lower() == cur_name and cur_name
+    ]
+    others = [
+        p for p in candidates if p.id != current.id and p not in same_name
+    ]
+    return same_name + others
+
+
+async def fetch_prior_solo_analyses(
+    db: AsyncSession, analysis: Analysis, limit: int = 8
+) -> list[Analysis]:
+    """Load prior completed standalone analyses for a user, excluding assignment submissions."""
+    linked_submission_analyses = select(Submission.analysis_id).where(Submission.analysis_id.is_not(None))
+    stmt = (
+        select(Analysis)
+        .where(
+            Analysis.user_id == analysis.user_id,
+            Analysis.id != analysis.id,
+            Analysis.status == "completed",
+            Analysis.created_at < analysis.created_at,
+            ~Analysis.id.in_(linked_submission_analyses),
+        )
+        .order_by(Analysis.created_at.desc())
+        .limit(limit)
+    )
+    rows = list((await db.execute(stmt)).scalars().all())
+    return order_prior_solo_candidates(analysis, rows)
 
 
 def _build_submission_llm_context(
@@ -285,6 +318,10 @@ def _build_submission_llm_context(
             "reference_key": comp.get("reference_key"),
             "student_key": comp.get("student_key"),
             "key_match": comp.get("key_match"),
+            "key_mode": comp.get("key_mode") or (assignment.key_mode if assignment else "allow_octave"),
+            "detected_transposition_semitones": comp.get("detected_transposition_semitones"),
+            "is_transposed": comp.get("is_transposed"),
+            "reference_coverage": comp.get("reference_coverage"),
             "duration_seconds": comp.get("student_duration_seconds"),
         }
         mode = "submission_comparison"
@@ -343,14 +380,54 @@ def _build_analysis_llm_context(
     prior_analyses: list[Analysis],
 ) -> dict[str, Any]:
     rj = analysis.result_json or {}
+    comp = rj.get("comparison") if isinstance(rj.get("comparison"), dict) else None
     validity = extract_analysis_validity(analysis).model_dump()
-    scores = {
-        "overall_score": analysis.overall_score or 0,
-        "pitch_score": analysis.pitch_score or 0,
-        "rhythm_score": analysis.rhythm_score or 0,
-        "tempo_score": analysis.tempo_score or 0,
-        "vocal_stability_score": analysis.vocal_stability_score or 0,
-    }
+    if comp:
+        comp_validity = comp.get("validity") or validity
+        scores = {
+            "overall_score": comp.get("overall_comparison_score"),
+            "pitch_score": comp.get("pitch_accuracy"),
+            "rhythm_score": comp.get("rhythm_accuracy"),
+            "tempo_score": comp.get("tempo_accuracy"),
+            "vocal_stability_score": comp.get("vocal_stability_score"),
+        }
+        segments = comp.get("difference_segments") or []
+        extra_metrics = {
+            "mean_abs_cents_diff": comp.get("mean_abs_cents_diff"),
+            "pitch_bias": comp.get("pitch_bias"),
+            "octave_offset_semitones": comp.get("octave_offset_semitones"),
+            "reference_tempo_bpm": comp.get("reference_tempo_bpm"),
+            "student_tempo_bpm": comp.get("student_tempo_bpm"),
+            "tempo_diff_bpm": comp.get("tempo_diff_bpm"),
+            "reference_key": comp.get("reference_key"),
+            "student_key": comp.get("student_key"),
+            "key_match": comp.get("key_match"),
+            "key_mode": comp.get("key_mode") or analysis.key_mode or "allow_octave",
+            "detected_transposition_semitones": comp.get("detected_transposition_semitones"),
+            "is_transposed": comp.get("is_transposed"),
+            "reference_coverage": comp.get("reference_coverage"),
+            "duration_seconds": comp.get("student_duration_seconds") or analysis.duration_seconds,
+        }
+        mode = "submission_comparison"
+        validity = comp_validity
+    else:
+        scores = {
+            "overall_score": analysis.overall_score or 0,
+            "pitch_score": analysis.pitch_score or 0,
+            "rhythm_score": analysis.rhythm_score or 0,
+            "tempo_score": analysis.tempo_score or 0,
+            "vocal_stability_score": analysis.vocal_stability_score or 0,
+        }
+        segments = rj.get("mistakes") or []
+        extra_metrics = {
+            "student_tempo_bpm": analysis.tempo_bpm,
+            "student_key": analysis.key_detected,
+            "key_mode": analysis.key_mode or "allow_octave",
+            "octave_shift": analysis.octave_shift,
+            "duration_seconds": analysis.duration_seconds,
+        }
+        mode = "solo"
+
     prior_summary = []
     for p in prior_analyses[:4]:
         if p.id == analysis.id or p.overall_score is None:
@@ -367,17 +444,12 @@ def _build_analysis_llm_context(
         )
 
     return build_assessment_input(
-        mode="solo",
+        mode=mode,
         scores=scores,
         validity=validity,
-        segments=rj.get("mistakes") or [],
+        segments=segments,
         prior_attempts=prior_summary,
-        extra_metrics={
-            "student_tempo_bpm": analysis.tempo_bpm,
-            "student_key": analysis.key_detected,
-            "octave_shift": analysis.octave_shift,
-            "duration_seconds": analysis.duration_seconds,
-        },
+        extra_metrics=extra_metrics,
     )
 
 
@@ -447,19 +519,25 @@ def _load_analysis_context_sync(session: Session, analysis_id: str) -> tuple[Ana
     ).scalar_one_or_none()
     if not analysis or analysis.status != "completed":
         return None, None, None
-    prior_analyses = (
-        session.execute(
-            select(Analysis)
-            .where(
-                Analysis.user_id == analysis.user_id,
-                Analysis.id != analysis.id,
-                Analysis.status == "completed",
+    linked_submission_analyses = select(Submission.analysis_id).where(Submission.analysis_id.is_not(None))
+    prior_raw = list(
+        (
+            session.execute(
+                select(Analysis)
+                .where(
+                    Analysis.user_id == analysis.user_id,
+                    Analysis.id != analysis.id,
+                    Analysis.status == "completed",
+                    Analysis.created_at < analysis.created_at,
+                    ~Analysis.id.in_(linked_submission_analyses),
+                )
+                .order_by(Analysis.created_at.desc())
+                .limit(8)
             )
-            .order_by(Analysis.created_at.desc())
-            .limit(5)
-        )
-    ).scalars().all()
-    context = _build_analysis_llm_context(analysis, list(prior_analyses))
+        ).scalars().all()
+    )
+    prior_analyses = order_prior_solo_candidates(analysis, prior_raw)
+    context = _build_analysis_llm_context(analysis, prior_analyses)
     return analysis, context, compute_input_hash(context, include_teacher=False)
 
 

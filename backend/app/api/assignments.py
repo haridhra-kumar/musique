@@ -125,6 +125,7 @@ def _serialize_submission_summary(sub: Submission) -> SubmissionSummaryOut:
         tempo_accuracy_score=sub.tempo_accuracy_score,
         overall_personal_score=sub.analysis.overall_score if sub.analysis else None,
         teacher_overall_feedback=sub.teacher_overall_feedback,
+        key_mode=sub.assignment.key_mode if sub.assignment else None,
         comments_count=len(sub.comments or []),
         ai_assessment_status=ai_status,
         ai_summary_headline=ai_headline,
@@ -178,6 +179,7 @@ async def _serialize_assignment_summary(
         effective_status=eff,
         target_mode=a.target_mode,
         allow_resubmission=a.allow_resubmission,
+        key_mode=a.key_mode or "allow_octave",
         targeted_count=len(targets),
         submitted_count=len(submitted_students),
         pending_review_count=sum(
@@ -573,6 +575,7 @@ async def create_assignment(
         status=body.status,
         target_mode=body.target_mode,
         allow_resubmission=body.allow_resubmission,
+        key_mode=body.key_mode,
     )
     db.add(assignment)
     await db.flush()
@@ -651,6 +654,8 @@ async def update_assignment(
         a.status = body.status
     if body.allow_resubmission is not None:
         a.allow_resubmission = body.allow_resubmission
+    if body.key_mode is not None:
+        a.key_mode = body.key_mode
     if body.target_mode is not None:
         a.target_mode = body.target_mode
 

@@ -110,7 +110,53 @@ def detect_pitch(y: np.ndarray, sr: int) -> list[PitchFrame]:
             is_voiced=is_voiced,
         ))
 
+    _post_fix_octave_outliers(frames)
     return frames
+
+
+def _post_fix_octave_outliers(frames: list[PitchFrame]) -> None:
+    """Bilateral pass correcting brief multi-frame octave flips missed by causal lookback."""
+    voiced_indices = [
+        i for i, fr in enumerate(frames)
+        if fr.is_voiced and fr.freq > 0 and fr.confidence >= cfg.CREPE_CONFIDENCE_THRESHOLD
+    ]
+    if len(voiced_indices) < 8:
+        return
+
+    times = np.array([frames[i].time for i in voiced_indices], dtype=float)
+    freqs = np.array([frames[i].freq for i in voiced_indices], dtype=float)
+    corrected = freqs.copy()
+
+    for k, idx in enumerate(voiced_indices):
+        t = times[k]
+        ctx_mask = (np.abs(times - t) <= 0.70) & (np.arange(len(voiced_indices)) != k)
+        if int(np.sum(ctx_mask)) < 5:
+            continue
+        ctx_med = float(np.median(freqs[ctx_mask]))
+        if ctx_med <= 0:
+            continue
+        ratio = freqs[k] / ctx_med
+        # Only snap if BOTH sides (before & after) corroborate ctx_med rather than a real sustained leap
+        before_mask = (times >= t - 0.55) & (times < t - 0.06)
+        after_mask = (times > t + 0.06) & (times <= t + 0.55)
+        if not np.any(before_mask) or not np.any(after_mask):
+            continue
+        before_med = float(np.median(freqs[before_mask]))
+        after_med = float(np.median(freqs[after_mask]))
+        if not (0.85 <= before_med / ctx_med <= 1.18 and 0.85 <= after_med / ctx_med <= 1.18):
+            continue
+        if 1.82 <= ratio <= 2.18:
+            corrected[k] = freqs[k] / 2.0
+        elif 0.45 <= ratio <= 0.55:
+            corrected[k] = freqs[k] * 2.0
+
+    for k, idx in enumerate(voiced_indices):
+        if corrected[k] != freqs[k]:
+            new_f = float(corrected[k])
+            cents_dev, note = _cents_from_nearest(new_f)
+            frames[idx].freq = round(new_f, 2)
+            frames[idx].cents_deviation = cents_dev
+            frames[idx].nearest_note = note
 
 
 

@@ -7,16 +7,20 @@ import type {
 import type { ComparisonData, DifferenceSegment, FeedbackComment } from "../types/education";
 import AssessmentScoreGrid from "./AssessmentScoreGrid";
 import AutomatedAssessmentInsights, { AttemptDeltaPill } from "./AutomatedAssessmentInsights";
+import { KeyModeBadge } from "./KeyModeSelector";
 import PitchWaveformVisualisation from "./PitchWaveformVisualisation";
 
 interface ComparisonReportProps {
   comparison: ComparisonData;
   comments?: FeedbackComment[];
+  keyMode?: string | null;
+  referenceLabel?: string | null;
   hasReferenceTrack?: boolean;
   referenceStatus?: string | null;
   referenceError?: string | null;
   onPlaySegment?: (start: number, end?: number) => void;
   defaultExpandedCharts?: boolean;
+  alwaysExpandedAi?: boolean;
   aiAssessment?: AIAssessmentData | null;
   aiStatus?: string | null;
   validity?: MeasurementValidity | null;
@@ -33,11 +37,14 @@ interface ComparisonReportProps {
 export default function ComparisonReport({
   comparison,
   comments = [],
+  keyMode = null,
+  referenceLabel = null,
   hasReferenceTrack = true,
   referenceStatus = null,
   referenceError = null,
   onPlaySegment,
   defaultExpandedCharts = true,
+  alwaysExpandedAi = false,
   aiAssessment,
   aiStatus,
   validity: propValidity,
@@ -54,8 +61,14 @@ export default function ComparisonReport({
   const observationCardRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   const validity = propValidity ?? comparison.validity ?? null;
+  const effectiveKeyMode = comparison.key_mode ?? keyMode;
   const keyValid = validity ? validity.key_valid : Boolean(comparison.student_key && comparison.student_key !== "unknown");
   const stabilityValid = validity ? validity.vocal_stability_valid : true;
+  const shiftSt = comparison.detected_transposition_semitones ?? comparison.octave_offset_semitones ?? 0;
+  const covPct =
+    typeof comparison.reference_coverage === "number"
+      ? Math.round(comparison.reference_coverage * 100)
+      : null;
 
   const segKey = (seg: DifferenceSegment) => `${seg.start_time}-${seg.end_time}-${seg.type}`;
 
@@ -89,10 +102,14 @@ export default function ComparisonReport({
               {attemptDelta && <AttemptDeltaPill delta={attemptDelta} />}
             </div>
             <p className="text-[12px] text-text-dim">
-              Calculated automatically by Musique&apos;s audio pipeline comparing your pitch, rhythm, and tempo against the teacher&apos;s reference recording.
+              Calculated automatically by Musique&apos;s audio pipeline comparing pitch, rhythm, and tempo against{" "}
+              {referenceLabel ? referenceLabel : "the reference recording"}.
             </p>
           </div>
-          <span className="h-badge !text-accent border border-border">Automated Analysis</span>
+          <div className="flex items-center gap-2 flex-wrap">
+            {effectiveKeyMode && <KeyModeBadge keyMode={effectiveKeyMode} />}
+            <span className="h-badge !text-accent border border-border">Automated Analysis</span>
+          </div>
         </div>
 
         <AssessmentScoreGrid
@@ -150,6 +167,18 @@ export default function ComparisonReport({
             ) : (
               <p className="text-[12px] text-text-faint mt-0.5">Unavailable (short or unpitched clip)</p>
             )}
+            {shiftSt !== 0 && (
+              <p className="text-[10px] text-text-muted mt-0.5">
+                {comparison.is_transposed
+                  ? `Transposed ${shiftSt > 0 ? "+" : ""}${shiftSt} st (aligned)`
+                  : `Octave offset ${shiftSt > 0 ? "+" : ""}${shiftSt} st`}
+              </p>
+            )}
+            {covPct !== null && covPct < 95 && (
+              <p className="text-[10px] text-[#B23A0E] mt-0.5">
+                Reference coverage: {covPct}%
+              </p>
+            )}
           </div>
           <div>
             <p className="text-[10px] uppercase tracking-wider text-text-muted">Vocal steadiness</p>
@@ -169,6 +198,7 @@ export default function ComparisonReport({
           attemptDelta={attemptDelta}
           showTeacherInsights={showTeacherInsights}
           showPracticeFocus={false}
+          alwaysExpanded={alwaysExpandedAi}
           onPlaySegment={onPlaySegment}
           onGenerate={onGenerateAi}
           onRegenerate={onRegenerateAi}

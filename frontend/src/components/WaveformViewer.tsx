@@ -2,6 +2,8 @@ import { useEffect, useRef } from "react";
 
 interface Mistake {
   time_seconds: number;
+  start_time?: number;
+  end_time?: number;
   severity: "low" | "medium" | "high";
   type: string;
 }
@@ -52,16 +54,25 @@ export default function WaveformViewer({
     };
 
     mistakes.forEach((m) => {
-      const x = (m.time_seconds / duration) * w;
-      const regionW = Math.max(8, (2 / duration) * w);
+      const hasSpan =
+        typeof m.start_time === "number" &&
+        typeof m.end_time === "number" &&
+        m.end_time > m.start_time;
+      const startSec = hasSpan ? m.start_time! : Math.max(0, m.time_seconds - 1);
+      const endSec = hasSpan ? m.end_time! : Math.min(duration, m.time_seconds + 1);
+      const x1 = (startSec / duration) * w;
+      const x2 = (endSec / duration) * w;
+      const regionW = Math.max(8, x2 - x1);
+      const x = hasSpan ? x1 : (m.time_seconds / duration) * w - regionW / 2;
+
       ctx.fillStyle = severityColors[m.severity] || severityColors.low;
-      ctx.fillRect(x - regionW / 2, 0, regionW, h);
+      ctx.fillRect(x, 0, regionW, h);
       ctx.strokeStyle =
         m.severity === "high" ? "rgba(217, 84, 30,0.65)" : "rgba(63, 125, 82,0.45)";
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, h);
+      ctx.moveTo(x1, 0);
+      ctx.lineTo(x1, h);
       ctx.stroke();
     });
 

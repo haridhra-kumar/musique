@@ -159,14 +159,14 @@ def test_provider_failover_on_rate_limit(monkeypatch):
         "practice_recommendations": [
             {
                 "priority": 1,
-                "title": "Slow Phrase Intonation",
-                "exercise": "Sing the verse slowly at 80% speed focusing on sustained vowels.",
-                "next_attempt_focus": "Maintain centered pitch on holds.",
+                "title": "Slow Pitch Centering",
+                "exercise": "Sing single sustained pitches slowly using a chromatic tuner to center pitch accurately.",
+                "next_attempt_focus": "Maintain centered pitch on sustained tones.",
             },
             {
                 "priority": 2,
-                "title": "Metronome Subdivision",
-                "exercise": "Clap eighth-note subdivisions before singing the bridge.",
+                "title": "Pulse Subdivision",
+                "exercise": "Clap steady eighth-note subdivisions while keeping your beat placement even.",
                 "next_attempt_focus": "Preserve tempo stability.",
             },
         ],
@@ -741,4 +741,359 @@ async def test_ai_lifecycle_states_concurrency_retry_and_stale_recovery(client, 
     assert cached_res.json()["ai_assessment_status"] == "completed"
     assert cached_res.json()["ai_assessment"]["prompt_version"] == AI_PROMPT_VERSION
     assert len(dispatched) == 2  # No extra LLM dispatch
+
+
+def test_solo_context_and_prompt_differentiation(monkeypatch):
+    from app.services.llm_assessment import REFERENCE_SYSTEM_PROMPT, SOLO_SYSTEM_PROMPT
+
+    solo_ctx = build_assessment_input(
+        mode="solo",
+        scores={"overall_score": 84, "pitch_score": 76, "rhythm_score": 95, "tempo_score": 93, "vocal_stability_score": 88},
+        validity={"key_valid": True, "vocal_stability_valid": True, "quality_warning": False},
+        segments=[],
+        extra_metrics={
+            "student_tempo_bpm": 125.0,
+            "student_key": "G# minor",
+            "reference_key": "Should Be Stripped",
+            "reference_tempo_bpm": 999.0,
+            "tempo_diff_bpm": 50.0,
+            "key_match": True,
+        },
+    )
+    assert solo_ctx["has_reference"] is False
+    assert solo_ctx["metrics"]["has_reference"] is False
+    assert solo_ctx["metrics"]["estimated_tempo_bpm"] == 125.0
+    assert solo_ctx["metrics"]["detected_key"] == "G# minor"
+    assert "reference_key" not in solo_ctx["metrics"]
+    assert "reference_tempo_bpm" not in solo_ctx["metrics"]
+    assert "tempo_diff_bpm" not in solo_ctx["metrics"]
+    assert "key_match" not in solo_ctx["metrics"]
+
+    captured_systems: list[str] = []
+
+    def fake_post(url, *args, **kwargs):
+        body = kwargs.get("json") or {}
+        if "messages" in body:
+            captured_systems.append(body["messages"][0]["content"])
+        req = httpx.Request("POST", url)
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps({
+                                "performance_explanation": {
+                                    "overall_summary": "Solid solo session scoring 84% with steady pulse (95%) and tempo stability (93%).",
+                                    "pitch_explanation": "Pitch accuracy measured 76% against chromatic note centers near detected G# minor.",
+                                    "rhythm_explanation": "Rhythm score of 95% shows very regular beat-to-beat pulse intervals.",
+                                    "tempo_explanation": "Tempo consistency scored 93% around an estimated tempo of 125.0 BPM.",
+                                    "reference_differences_summary": None,
+                                    "strengths": ["Steady pulse regularity (95%)", "Consistent internal tempo (93%)"],
+                                    "areas_to_improve": ["Raise chromatic pitch accuracy from 76%"],
+                                    "confidence_note": None,
+                                },
+                                "timestamp_observations": [],
+                                "practice_recommendations": [
+                                    {
+                                        "priority": 1,
+                                        "title": "Slow Tuner Intonation Check",
+                                        "exercise": "Sustain single notes slowly with a chromatic tuner around G# minor to tighten pitch centering.",
+                                        "next_attempt_focus": "Improve pitch-center accuracy from 76%.",
+                                    },
+                                    {
+                                        "priority": 2,
+                                        "title": "Steady Pulse Clapping",
+                                        "exercise": "Tap a steady, comfortable pulse while singing short phrases slowly to maintain your 95% beat regularity while focusing on pitch.",
+                                        "next_attempt_focus": "Keep pulse steady while lifting pitch accuracy.",
+                                    },
+                                ],
+                                "teacher_insights": None,
+                            })
+                        }
+                    }
+                ]
+            },
+            request=req,
+        )
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    cfg = Settings(llm_enabled=True, llm_provider_order="groq", groq_api_key="k")
+
+    status, _, _, payload, _ = generate_structured_ai_assessment(solo_ctx, include_teacher=False, settings=cfg)
+    assert status == "completed"
+    assert payload is not None
+    assert payload.performance_explanation.reference_differences_summary is None
+    assert captured_systems[-1] == SOLO_SYSTEM_PROMPT
+
+    ref_ctx = build_assessment_input(
+        mode="submission_comparison",
+        scores={"overall_score": 84, "pitch_score": 76, "rhythm_score": 95, "tempo_score": 93},
+        validity={"key_valid": True, "vocal_stability_valid": True, "quality_warning": False},
+        segments=[],
+        extra_metrics={"reference_key": "G# minor", "student_key": "G# minor", "key_match": True},
+    )
+    assert ref_ctx["has_reference"] is True
+    generate_structured_ai_assessment(ref_ctx, include_teacher=False, settings=cfg)
+    assert captured_systems[-1] == REFERENCE_SYSTEM_PROMPT
+
+
+def test_solo_grounding_rejects_hallucinated_reference_and_ungrounded_claims():
+    solo_ctx = build_assessment_input(
+        mode="solo",
+        scores={"overall_score": 84, "pitch_score": 76, "rhythm_score": 95, "tempo_score": 93, "vocal_stability_score": 88},
+        validity={"key_valid": True, "vocal_stability_valid": True, "quality_warning": False},
+        segments=[],
+        extra_metrics={"student_tempo_bpm": 125.0, "student_key": "G# minor"},
+    )
+
+    bad_cases = [
+        ("with the reference", {"tempo_explanation": "Tempo aligns well with the reference at 125 BPM."}),
+        ("matching the reference", {"tempo_explanation": "Tempo scored 93%, matching the reference tempo of 125 BPM closely."}),
+        ("compare to the reference", {"recs_exercise": "Record and compare to the reference tempo, aiming for zero drift."}),
+        ("backing track", {"recs_exercise": "Play a backing track in G# minor at 125 BPM."}),
+        ("higher passages", {"areas_to_improve": ["Maintain vocal stability during higher passages."]}),
+        ("note values", {"rhythm_explanation": "Rhythm reflects consistent note values throughout."}),
+        ("articulation", {"rhythm_explanation": "Rhythm received 95%, reflecting clean articulation of phrasing."}),
+        ("overall musical expression", {"areas_to_improve": ["Overall musical expression could be improved."]}),
+        ("subtle dynamics", {"areas_to_improve": ["Integrate subtle dynamics across phrases."]}),
+        ("breath support", {"recs_exercise": "Sustain single notes slowly, focusing on breath support."}),
+        ("chord", {"recs_exercise": "Play a sustained G# minor chord on a piano or tuner."}),
+        ("125 BPM", {"recs_exercise": "Set a metronome to 125 BPM and sing through the melody."}),
+    ]
+    for _err_phrase, patch in bad_cases:
+        pe = {
+            "overall_summary": "Solo recording scored 84% overall.",
+            "pitch_explanation": "Pitch accuracy was 76% against chromatic note centers.",
+            "rhythm_explanation": "Rhythm beat regularity scored 95%.",
+            "tempo_explanation": "Internal tempo consistency around the estimated 125.0 BPM scored 93%.",
+            "reference_differences_summary": None,
+            "strengths": ["Steady pulse (95%)"],
+            "areas_to_improve": ["Raise pitch accuracy (76%)"],
+            "confidence_note": None,
+        }
+        pe.update({k: v for k, v in patch.items() if k in pe})
+        raw = json.dumps({
+            "performance_explanation": pe,
+            "timestamp_observations": [],
+            "practice_recommendations": [
+                {
+                    "priority": 1,
+                    "title": "Intonation Drill",
+                    "exercise": patch.get("recs_exercise", "Check pitch centers slowly on a chromatic tuner."),
+                    "next_attempt_focus": "Improve pitch centering.",
+                },
+                {
+                    "priority": 2,
+                    "title": "Pulse Steadiness",
+                    "exercise": "Maintain steady beat spacing while tapping a comfortable pulse.",
+                    "next_attempt_focus": "Keep pulse consistency above 90%.",
+                },
+            ],
+            "teacher_insights": None,
+        })
+        with pytest.raises(ValueError, match="Solo (?:assessment|practice drill)"):
+            validate_and_ground_payload(raw, solo_ctx, include_teacher=False)
+
+
+def test_solo_grounding_corrective_retry_recovers_from_ungrounded_first_attempt(monkeypatch):
+    solo_ctx = build_assessment_input(
+        mode="solo",
+        scores={"overall_score": 84, "pitch_score": 76, "rhythm_score": 95, "tempo_score": 93, "vocal_stability_score": 88},
+        validity={"key_valid": True, "vocal_stability_valid": True, "quality_warning": False},
+        segments=[],
+        extra_metrics={"student_tempo_bpm": 125.0, "student_key": "G# minor"},
+    )
+    calls: list[dict] = []
+
+    def fake_post(url, *args, **kwargs):
+        body = kwargs.get("json") or {}
+        calls.append(json.loads(body["messages"][1]["content"]))
+        if len(calls) == 1:
+            content = json.dumps({
+                "performance_explanation": {
+                    "overall_summary": "Strong 84% solo session.",
+                    "pitch_explanation": "Pitch accuracy measured 76% against chromatic centers.",
+                    "rhythm_explanation": "Rhythm scored 95% with clean articulation of note values.",
+                    "tempo_explanation": "Matching the reference tempo of 125 BPM at 93%.",
+                    "reference_differences_summary": None,
+                    "strengths": ["Steady pulse (95%)"],
+                    "areas_to_improve": ["Overall musical expression"],
+                    "confidence_note": None,
+                },
+                "timestamp_observations": [],
+                "practice_recommendations": [
+                    {
+                        "priority": 1,
+                        "title": "Chord Drill",
+                        "exercise": "Play a sustained G# minor chord on a piano.",
+                        "next_attempt_focus": "Match pitch centers.",
+                    },
+                    {
+                        "priority": 2,
+                        "title": "Metronome Drill",
+                        "exercise": "Set a metronome to 125 BPM and compare to the reference tempo.",
+                        "next_attempt_focus": "Keep steady tempo.",
+                    },
+                ],
+                "teacher_insights": None,
+            })
+        else:
+            content = json.dumps({
+                "performance_explanation": {
+                    "overall_summary": "Solo session scored 84% overall with strong pulse regularity (95%) and internal tempo consistency (93%), while pitch accuracy scored 76%.",
+                    "pitch_explanation": "Chromatic pitch-center accuracy scored 76%, showing room to tighten intonation around detected G# minor.",
+                    "rhythm_explanation": "Beat-interval pulse regularity scored 95%, indicating steady spacing between detected beats.",
+                    "tempo_explanation": "Internal tempo consistency around the estimated 125.0 BPM scored 93%.",
+                    "reference_differences_summary": None,
+                    "strengths": ["Strong beat-interval regularity (95%)", "Consistent internal tempo (93%)"],
+                    "areas_to_improve": ["Raise chromatic pitch accuracy from 76%"],
+                    "confidence_note": None,
+                },
+                "timestamp_observations": [],
+                "practice_recommendations": [
+                    {
+                        "priority": 1,
+                        "title": "Slow Tuner Intonation Check",
+                        "exercise": "Sing single sustained pitches slowly while watching a chromatic tuner to reduce cents deviation from 76% pitch accuracy.",
+                        "next_attempt_focus": "Center sustained notes cleanly on the tuner.",
+                    },
+                    {
+                        "priority": 2,
+                        "title": "Self-Paced Pulse Check",
+                        "exercise": "Tap a comfortable steady pulse while humming short phrases slowly so pitch remains accurate without losing your 95% rhythm regularity.",
+                        "next_attempt_focus": "Keep beat spacing even during intonation practice.",
+                    },
+                ],
+                "teacher_insights": None,
+            })
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": content}}]},
+            request=httpx.Request("POST", url),
+        )
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    cfg = Settings(llm_enabled=True, llm_provider_order="groq", groq_api_key="k")
+    status, provider, _, payload, err = generate_structured_ai_assessment(
+        solo_ctx, include_teacher=False, settings=cfg
+    )
+    assert status == "completed", err
+    assert provider == "groq"
+    assert len(calls) == 2
+    assert "validation_repair_required" in calls[1]
+    assert payload is not None
+    assert "125.0 BPM" in payload.performance_explanation.tempo_explanation
+
+
+@pytest.mark.asyncio
+async def test_solo_previous_take_delta_ignores_assignment_submissions(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    from httpx import ASGITransport, AsyncClient
+
+    from app.main import app
+    from app.models.analysis import Analysis
+    from app.models.education import Assignment, Organisation, OrganisationMembership, Submission
+    from app.models.user import User
+    from app.services.auth import create_access_token, hash_password
+    from tests.conftest import TestSession
+
+    base_t = datetime(2026, 12, 15, 18, 0, 0, tzinfo=timezone.utc)
+    user_id = uuid.uuid4()
+    solo1_id = uuid.uuid4()
+    sub_analysis_id = uuid.uuid4()
+    solo2_id = uuid.uuid4()
+
+    async with TestSession() as db:
+        user = User(
+            id=user_id,
+            email=f"delta-{uuid.uuid4().hex[:6]}@musique.local",
+            name="Delta Checker",
+            password_hash=hash_password("password123"),
+        )
+        org = Organisation(
+            name="Delta Org",
+            slug=f"delta-org-{uuid.uuid4().hex[:6]}",
+            join_code=f"DLT-{uuid.uuid4().hex[:4]}",
+            created_by=user_id,
+        )
+        db.add_all([user, org])
+        await db.flush()
+        db.add(OrganisationMembership(organisation_id=org.id, user_id=user_id, role="student", status="active"))
+        asgn = Assignment(
+            organisation_id=org.id,
+            teacher_id=user_id,
+            title="Fly Me",
+            status="published",
+        )
+        db.add(asgn)
+        await db.flush()
+
+        # Solo take 1 (Scale 1.mp3, score 84)
+        db.add(Analysis(
+            id=solo1_id,
+            user_id=user_id,
+            file_url="/uploads/s1.mp3",
+            file_name="Scale 1.mp3",
+            status="completed",
+            overall_score=84,
+            pitch_score=76,
+            rhythm_score=95,
+            tempo_score=93,
+            vocal_stability_score=88,
+            result_json={"pitch_data": [], "waveform_data": [], "rhythm_data": {}, "mistakes": []},
+            created_at=base_t,
+        ))
+        # Intervening assignment submission analysis (score 86 — must NOT be compared against solo takes!)
+        db.add(Analysis(
+            id=sub_analysis_id,
+            user_id=user_id,
+            file_url="/uploads/sub.mp3",
+            file_name="Fly Me — Scale 2.mp3",
+            status="completed",
+            overall_score=86,
+            pitch_score=79,
+            rhythm_score=94,
+            tempo_score=95,
+            vocal_stability_score=86,
+            result_json={"pitch_data": [], "waveform_data": [], "rhythm_data": {}, "mistakes": []},
+            created_at=base_t + timedelta(minutes=10),
+        ))
+        db.add(Submission(
+            assignment_id=asgn.id,
+            student_id=user_id,
+            analysis_id=sub_analysis_id,
+            storage_key="sub.mp3",
+            file_url="/uploads/sub.mp3",
+            file_name="Scale 2.mp3",
+            status="analyzed",
+        ))
+        # Solo take 2 (Scale 1.mp3, score 84)
+        db.add(Analysis(
+            id=solo2_id,
+            user_id=user_id,
+            file_url="/uploads/s1_take2.mp3",
+            file_name="Scale 1.mp3",
+            status="completed",
+            overall_score=84,
+            pitch_score=76,
+            rhythm_score=95,
+            tempo_score=93,
+            vocal_stability_score=88,
+            result_json={"pitch_data": [], "waveform_data": [], "rhythm_data": {}, "mistakes": []},
+            created_at=base_t + timedelta(minutes=20),
+        ))
+        await db.commit()
+
+    token = create_access_token(user_id)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        res = await ac.get(f"/api/analyze/{solo2_id}/result", headers={"Authorization": f"Bearer {token}"})
+        assert res.status_code == 200, res.text
+        delta = res.json()["attempt_delta"]
+        assert delta is not None
+        # Must compare against solo1_id (score 84 -> delta 0), NOT sub_analysis_id (score 86 -> -2)!
+        assert delta["previous_id"] == str(solo1_id)
+        assert delta["score_delta"] == 0
+
 

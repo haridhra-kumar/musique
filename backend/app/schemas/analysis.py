@@ -40,6 +40,8 @@ class UploadResponse(BaseModel):
 class MistakeOut(BaseModel):
     timestamp: str
     time_seconds: float
+    start_time: float | None = None
+    end_time: float | None = None
     type: str
     severity: str
     description: str
@@ -54,6 +56,7 @@ class AnalysisResultResponse(BaseModel):
     rhythm_score: int
     tempo_score: int
     vocal_stability_score: int
+    key_mode: str = "allow_octave"
     key_detected: str | None
     octave_shift: int | None
     tempo_bpm: float | None
@@ -67,6 +70,8 @@ class AnalysisResultResponse(BaseModel):
     pitch_data: list[dict]
     waveform_data: list[dict] = []
     rhythm_data: dict
+    comparison: dict | None = None
+    reference_file_name: str | None = None
     validity: MeasurementValidityOut | None = None
     attempt_delta: AttemptDeltaOut | None = None
     ai_assessment_status: str = "unavailable"

@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useParams, Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import { analyzeApi } from "../lib/api";
 import { useAiPollingState } from "../hooks/useAiPollingState";
 import AssessmentScoreGrid from "../components/AssessmentScoreGrid";
 import AutomatedAssessmentInsights, { AttemptDeltaPill } from "../components/AutomatedAssessmentInsights";
-import PitchWaveformVisualisation from "../components/PitchWaveformVisualisation";
-import MistakeTimeline from "../components/MistakeTimeline";
+import ComparisonReport from "../components/ComparisonReport";
+import { KeyModeBadge } from "../components/KeyModeSelector";
 import type { AnalysisResult } from "../types/analysis";
 
 const fadeIn = { hidden: { opacity: 0, y: 12 }, show: { opacity: 1, y: 0, transition: { duration: 0.35 } } };
@@ -20,16 +20,9 @@ function formatDuration(sec?: number | null): string {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
-function fillClass(score: number): string {
-  if (score >= 75) return "";
-  if (score >= 55) return "mid";
-  return "low";
-}
-
 export default function Results() {
   const { jobId } = useParams<{ jobId: string }>();
   const queryClient = useQueryClient();
-  const [feedbackMode, setFeedbackMode] = useState<"beginner" | "musician">("beginner");
   const autoRequestedAiRef = useRef<Set<string>>(new Set());
 
   const { data: result, isLoading, isError, refetch } = useQuery<AnalysisResult>({
@@ -101,16 +94,6 @@ export default function Results() {
   const keyValid = result.validity ? result.validity.key_valid : Boolean(result.key_detected && result.key_detected !== "unknown");
   const stabilityValid = result.validity ? result.validity.vocal_stability_valid : true;
 
-  const scoreCategories = [
-    ...(result.overall_score != null ? [{ label: "Overall Match", score: Math.round(result.overall_score) }] : []),
-    ...(result.pitch_score != null ? [{ label: "Pitch Accuracy", score: Math.round(result.pitch_score) }] : []),
-    ...(result.rhythm_score != null ? [{ label: "Rhythm Accuracy", score: Math.round(result.rhythm_score) }] : []),
-    ...(result.tempo_score != null ? [{ label: "Tempo Match", score: Math.round(result.tempo_score) }] : []),
-    ...(stabilityValid && result.vocal_stability_score != null
-      ? [{ label: "Vocal stability", score: Math.round(result.vocal_stability_score) }]
-      : []),
-  ];
-
   return (
     <motion.div variants={stagger} initial="hidden" animate="show">
       {/* Header */}
@@ -124,6 +107,7 @@ export default function Results() {
         <div className="flex items-center gap-3 flex-wrap">
           <h1 className="page-title !mb-0">Session results</h1>
           {result.attempt_delta && <AttemptDeltaPill delta={result.attempt_delta} />}
+          <KeyModeBadge keyMode={result.comparison?.key_mode ?? result.key_mode} />
         </div>
         <div className="flex flex-wrap items-center gap-3 mt-1.5 text-[12px] text-text-dim">
           <span>
@@ -154,119 +138,83 @@ export default function Results() {
         </motion.div>
       )}
 
-      {/* Score gauges + mini scores */}
-      <motion.div variants={fadeIn} className="card mb-5">
-        <p className="card-title">Performance scores</p>
-        <AssessmentScoreGrid
-          overallScore={result.overall_score}
-          pitchScore={result.pitch_score}
-          rhythmScore={result.rhythm_score}
-          tempoScore={result.tempo_score}
-          size={120}
-        />
-        <div className="mt-5 pt-5 border-t border-border-soft flex items-center justify-between flex-wrap gap-3">
-          {stabilityValid ? (
-            <div className="w-full max-w-xs">
-              <p className="bk-score">{Math.round(result.vocal_stability_score)}%</p>
-              <p className="bk-label">Vocal stability</p>
-              <div className="bk-bar">
-                <div className="bk-bar-fill" style={{
-                  width: `${Math.round(result.vocal_stability_score)}%`,
-                  background: result.vocal_stability_score >= 75 ? "#3F7D52" : result.vocal_stability_score >= 55 ? "#141414" : "#D9541E",
-                }} />
-              </div>
-            </div>
-          ) : (
-            <p className="text-[12px] text-text-faint">
-              Vocal stability: Unavailable (insufficient sustained voiced frames)
-            </p>
-          )}
-        </div>
-      </motion.div>
-
-      {/* AI-Powered Assessment Insights & Personalised Recommendations */}
-      <motion.div variants={fadeIn} className="mb-5">
-        <AutomatedAssessmentInsights
-          aiAssessment={result.ai_assessment}
-          aiStatus={result.ai_assessment_status}
-          validity={result.validity}
-          attemptDelta={result.attempt_delta}
-          onGenerate={() => generateAiMutation.mutate(false)}
-          onRegenerate={() => generateAiMutation.mutate(true)}
-          onCheckStatus={() => {
-            resetPollingTimeout();
-            void refetch();
-          }}
-          isRegenerating={generateAiMutation.isPending}
-          pollTimedOut={aiPollTimedOut}
-          networkError={isError || generateAiMutation.isError}
-        />
-      </motion.div>
-
-      {/* Detailed Pitch Contour & Waveform Visualisation */}
-      <motion.div variants={fadeIn} className="mb-5">
-        <PitchWaveformVisualisation
-          mode="solo"
-          hasReferenceTrack={false}
-          defaultExpanded={true}
-          pitchData={result.pitch_data}
-          waveformData={result.waveform_data}
-          mistakes={result.mistakes}
-          observations={result.ai_assessment?.timestamp_observations || []}
-          duration={result.duration_seconds || 0}
-        />
-      </motion.div>
-
-      {/* Score breakdown bars */}
-      <motion.div variants={fadeIn} className="card mb-5">
-        <p className="card-title">Score breakdown</p>
-        <div className="flex flex-col gap-2.5">
-          {scoreCategories.map((cat) => (
-            <div key={cat.label} className="bar-row !grid-cols-[140px_1fr_36px]">
-              <span className="bar-name">{cat.label}</span>
-              <div className="bar-track">
-                <motion.div className={`bar-fill ${fillClass(cat.score)}`}
-                  initial={{ width: 0 }} animate={{ width: `${cat.score}%` }} transition={{ duration: 0.6, delay: 0.15 }} />
-              </div>
-              <span className="bar-pct">{cat.score}%</span>
-            </div>
-          ))}
-        </div>
-      </motion.div>
-
-      {/* Pipeline summary + mistakes timeline */}
-      <div className="grid lg:grid-cols-2 gap-4 mb-6">
-        <motion.div variants={fadeIn} className="card">
-          <div className="flex items-center justify-between mb-4">
-            <p className="card-title !mb-0">Pipeline Summary</p>
-            <div className="flex items-center rounded-full overflow-hidden border border-border-soft bg-[#F3EDE1] p-0.5">
-              <button onClick={() => setFeedbackMode("beginner")}
-                className={`px-3 py-1 rounded-full text-[11px] font-medium transition-colors cursor-pointer ${feedbackMode === "beginner" ? "bg-[#141414] text-[#FFFDF7]" : "text-text-muted hover:text-text-soft"}`}>
-                Beginner
-              </button>
-              <button onClick={() => setFeedbackMode("musician")}
-                className={`px-3 py-1 rounded-full text-[11px] font-medium transition-colors cursor-pointer ${feedbackMode === "musician" ? "bg-[#141414] text-[#FFFDF7]" : "text-text-muted hover:text-text-soft"}`}>
-                Musician
-              </button>
-            </div>
-          </div>
-          <AnimatePresence mode="wait">
-            <motion.div key={feedbackMode} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-              className="text-[13px] text-text-secondary leading-relaxed whitespace-pre-line">
-              {feedbackMode === "beginner" ? result.feedback_beginner : result.feedback_musician}
-            </motion.div>
-          </AnimatePresence>
-          {Boolean(result.octave_shift) && (
-            <p className="mt-4 text-[12px] text-text-dim">
-              <span className="text-accent">Note:</span> octave shift of {result.octave_shift! > 0 ? "+" : ""}{result.octave_shift! / 12} detected.
-            </p>
-          )}
+      {result.comparison ? (
+        <motion.div variants={fadeIn} className="mb-6">
+          <ComparisonReport
+            comparison={result.comparison}
+            keyMode={result.key_mode}
+            referenceLabel={result.reference_file_name || "your uploaded reference track"}
+            hasReferenceTrack={true}
+            defaultExpandedCharts={true}
+            alwaysExpandedAi={true}
+            aiAssessment={result.ai_assessment}
+            aiStatus={result.ai_assessment_status}
+            validity={result.validity}
+            attemptDelta={result.attempt_delta}
+            onGenerateAi={() => generateAiMutation.mutate(false)}
+            onRegenerateAi={() => generateAiMutation.mutate(true)}
+            onCheckAiStatus={() => {
+              resetPollingTimeout();
+              void refetch();
+            }}
+            isRegeneratingAi={generateAiMutation.isPending}
+            pollTimedOutAi={aiPollTimedOut}
+            networkErrorAi={isError || generateAiMutation.isError}
+          />
         </motion.div>
+      ) : (
+        <>
+          {/* Score gauges + mini scores */}
+          <motion.div variants={fadeIn} className="card mb-5">
+            <p className="card-title">Performance scores</p>
+            <AssessmentScoreGrid
+              overallScore={result.overall_score}
+              pitchScore={result.pitch_score}
+              rhythmScore={result.rhythm_score}
+              tempoScore={result.tempo_score}
+              size={120}
+            />
+            <div className="mt-5 pt-5 border-t border-border-soft flex items-center justify-between flex-wrap gap-3">
+              {stabilityValid ? (
+                <div className="w-full max-w-xs">
+                  <p className="bk-score">{Math.round(result.vocal_stability_score)}%</p>
+                  <p className="bk-label">Vocal stability</p>
+                  <div className="bk-bar">
+                    <div className="bk-bar-fill" style={{
+                      width: `${Math.round(result.vocal_stability_score)}%`,
+                      background: result.vocal_stability_score >= 75 ? "#3F7D52" : result.vocal_stability_score >= 55 ? "#141414" : "#D9541E",
+                    }} />
+                  </div>
+                </div>
+              ) : (
+                <p className="text-[12px] text-text-faint">
+                  Vocal stability: Unavailable (insufficient sustained voiced frames)
+                </p>
+              )}
+            </div>
+          </motion.div>
 
-        <motion.div variants={fadeIn}>
-          <MistakeTimeline mistakes={result.mistakes} />
-        </motion.div>
-      </div>
+          {/* AI-Powered Assessment Insights & Personalised Recommendations */}
+          <motion.div variants={fadeIn} className="mb-6">
+            <AutomatedAssessmentInsights
+              aiAssessment={result.ai_assessment}
+              aiStatus={result.ai_assessment_status}
+              validity={result.validity}
+              attemptDelta={result.attempt_delta}
+              alwaysExpanded={true}
+              onGenerate={() => generateAiMutation.mutate(false)}
+              onRegenerate={() => generateAiMutation.mutate(true)}
+              onCheckStatus={() => {
+                resetPollingTimeout();
+                void refetch();
+              }}
+              isRegenerating={generateAiMutation.isPending}
+              pollTimedOut={aiPollTimedOut}
+              networkError={isError || generateAiMutation.isError}
+            />
+          </motion.div>
+        </>
+      )}
 
       {/* Actions */}
       <motion.div variants={fadeIn} className="flex flex-col sm:flex-row items-center justify-center gap-3">

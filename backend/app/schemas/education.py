@@ -165,6 +165,9 @@ class StudentClassHistoryOut(BaseModel):
 # ── Reference Tracks & Assignments ───────────────────────────────────────────
 
 
+KeyModeLiteral = Literal["exact_key", "allow_octave", "allow_transposition"]
+
+
 class ReferenceTrackOut(BaseModel):
     id: uuid.UUID
     organisation_id: uuid.UUID
@@ -191,6 +194,7 @@ class AssignmentCreate(BaseModel):
     target_student_ids: list[uuid.UUID] = []
     status: Literal["draft", "published"] = "published"
     allow_resubmission: bool = True
+    key_mode: KeyModeLiteral = "allow_octave"
 
 
 class AssignmentUpdate(BaseModel):
@@ -203,6 +207,7 @@ class AssignmentUpdate(BaseModel):
     target_student_ids: list[uuid.UUID] | None = None
     status: Literal["draft", "published", "archived"] | None = None
     allow_resubmission: bool | None = None
+    key_mode: KeyModeLiteral | None = None
 
 
 class AssignmentSummaryOut(BaseModel):
@@ -220,6 +225,7 @@ class AssignmentSummaryOut(BaseModel):
     effective_status: str
     target_mode: str
     allow_resubmission: bool
+    key_mode: str = "allow_octave"
     targeted_count: int = 0
     submitted_count: int = 0
     pending_review_count: int = 0
@@ -282,6 +288,7 @@ class SubmissionSummaryOut(BaseModel):
     tempo_accuracy_score: int | None = None
     overall_personal_score: int | None = None
     teacher_overall_feedback: str | None = None
+    key_mode: str | None = None
     comments_count: int = 0
     ai_assessment_status: str | None = None
     ai_summary_headline: str | None = None

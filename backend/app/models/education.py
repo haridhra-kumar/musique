@@ -202,6 +202,9 @@ class Assignment(Base):
         String(20), default="class", nullable=False
     )  # class | selected_students
     allow_resubmission: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    key_mode: Mapped[str] = mapped_column(
+        String(30), default="allow_octave", nullable=False
+    )  # exact_key | allow_octave | allow_transposition
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

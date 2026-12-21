@@ -1,3 +1,5 @@
+export type KeyMode = "exact_key" | "allow_octave" | "allow_transposition";
+
 export interface MeasurementValidity {
   pitch_valid: boolean;
   vocal_stability_valid: boolean;
@@ -88,6 +90,8 @@ export interface AnalysisResult {
   mistakes: {
     timestamp: string;
     time_seconds: number;
+    start_time?: number;
+    end_time?: number;
     type: "pitch" | "rhythm" | "tempo" | "unclear";
     severity: "low" | "medium" | "high";
     description: string;
@@ -99,6 +103,9 @@ export interface AnalysisResult {
   pitch_data: { time: number; freq: number; confidence: number; note: string }[];
   waveform_data?: { time: number; amp: number }[];
   rhythm_data: { tempo: number; beat_count: number; beat_confidence: number; tempo_curve: { time: number; bpm: number }[] };
+  key_mode?: KeyMode;
+  comparison?: import("./education").ComparisonData | null;
+  reference_file_name?: string | null;
   validity?: MeasurementValidity | null;
   attempt_delta?: AttemptDelta | null;
   ai_assessment_status?: string;

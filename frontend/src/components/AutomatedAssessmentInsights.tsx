@@ -14,6 +14,7 @@ interface AutomatedAssessmentInsightsProps {
   showTeacherInsights?: boolean;
   showPracticeFocus?: boolean;
   defaultReportExpanded?: boolean;
+  alwaysExpanded?: boolean;
   onPlaySegment?: (startSeconds: number, endSeconds?: number) => void;
   timestampLinkBaseUrl?: string;
   onGenerate?: () => void;
@@ -54,6 +55,7 @@ export default function AutomatedAssessmentInsights({
   showTeacherInsights = false,
   showPracticeFocus = true,
   defaultReportExpanded = false,
+  alwaysExpanded = false,
   onPlaySegment,
   timestampLinkBaseUrl,
   onGenerate,
@@ -66,6 +68,7 @@ export default function AutomatedAssessmentInsights({
   selectedTimestamp = null,
 }: AutomatedAssessmentInsightsProps) {
   const [reportExpanded, setReportExpanded] = useState(defaultReportExpanded);
+  const isExpanded = alwaysExpanded || reportExpanded;
   const explanation = aiAssessment?.performance_explanation;
   const recommendations = aiAssessment?.practice_recommendations || [];
   const observations = aiAssessment?.timestamp_observations || [];
@@ -202,28 +205,30 @@ export default function AutomatedAssessmentInsights({
                 Grounded DSP + {aiAssessment.provider}
               </span>
             )}
-            <button
-              type="button"
-              aria-expanded={reportExpanded}
-              onClick={() => setReportExpanded((prev) => !prev)}
-              className="px-3 py-1 rounded-full border border-border-soft bg-[#FFFDF7] hover:border-ink text-[11px] font-medium text-text-primary inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <span>{reportExpanded ? "Hide full report" : "View full report"}</span>
-              <svg
-                width="12"
-                height="12"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className={`transition-transform ${reportExpanded ? "rotate-180" : ""}`}
-                aria-hidden="true"
+            {!alwaysExpanded && (
+              <button
+                type="button"
+                aria-expanded={reportExpanded}
+                onClick={() => setReportExpanded((prev) => !prev)}
+                className="px-3 py-1 rounded-full border border-border-soft bg-[#FFFDF7] hover:border-ink text-[11px] font-medium text-text-primary inline-flex items-center gap-1.5 transition-colors cursor-pointer"
               >
-                <polyline points="6 9 12 15 18 9" />
-              </svg>
-            </button>
+                <span>{reportExpanded ? "Hide full report" : "View full report"}</span>
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className={`transition-transform ${reportExpanded ? "rotate-180" : ""}`}
+                  aria-hidden="true"
+                >
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
+            )}
           </div>
         </div>
 
@@ -231,7 +236,7 @@ export default function AutomatedAssessmentInsights({
           {explanation.overall_summary}
         </p>
 
-        {reportExpanded && (
+        {isExpanded && (
           <div className="space-y-4 pt-2 border-t border-border-soft">
             {!compact && (
               <div className="grid sm:grid-cols-3 gap-3">

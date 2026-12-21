@@ -335,3 +335,186 @@ async def test_independent_teacher_and_unique_code():
         assert r.status_code == 200
         assert r.json()["join_code"] == "SECOND-01"
 
+
+@pytest.mark.asyncio
+async def test_key_mode_persistence_inheritance_and_soundcheck_preference(monkeypatch):
+    import math
+
+    def _melody_mock(shift_st: float = 0.0, key_name: str = "C major") -> dict:
+        melody = [60, 62, 64, 65, 67, 69, 67, 65, 64, 62, 60, 64, 67, 65, 64, 60]
+        frames = []
+        t = 0.0
+        for m in melody:
+            freq = 440.0 * (2.0 ** ((m + shift_st - 69.0) / 12.0))
+            for _ in range(10):
+                frames.append({"time": round(t, 2), "freq": round(freq, 2), "confidence": 0.94, "note": "C4"})
+                t += 0.06
+        return {
+            "overall_score": 92,
+            "pitch_score": 92,
+            "rhythm_score": 94,
+            "tempo_score": 95,
+            "vocal_stability_score": 88,
+            "key_detected": key_name,
+            "octave_shift": 0,
+            "tempo_bpm": 100.0,
+            "quality_warning": False,
+            "snr_db": 28.0,
+            "duration_seconds": round(t, 2),
+            "processing_time_seconds": 0.2,
+            "mistakes": [],
+            "feedback_beginner": "Clean.",
+            "feedback_musician": "Steady.",
+            "pitch_data": frames,
+            "waveform_data": [{"time": round(k * 0.1, 2), "amp": 0.5} for k in range(30)],
+            "rhythm_data": {
+                "tempo": 100.0,
+                "beat_count": 16,
+                "beat_confidence": 0.9,
+                "tempo_curve": [{"time": float(k), "bpm": 100.0} for k in range(8)],
+            },
+        }
+
+    # Route mock by magic bytes written into uploaded file (since save_upload uses UUID keys)
+    def _mock_analyze(path: str) -> dict:
+        with open(path, "rb") as fh:
+            head = fh.read(32)
+        if b"TRANS5" in head:
+            return _melody_mock(shift_st=5.0, key_name="F major")
+        return _melody_mock(shift_st=0.0, key_name="C major")
+
+    monkeypatch.setattr("pipeline.analyze", _mock_analyze)
+    from tasks.analyze_task import run_analysis, run_reference_track, run_submission_analysis
+
+    def _no_celery(*args, **kwargs):
+        raise ConnectionError("No broker")
+
+    monkeypatch.setattr(run_reference_track, "delay", _no_celery)
+    monkeypatch.setattr(run_submission_analysis, "delay", _no_celery)
+    monkeypatch.setattr(run_analysis, "delay", _no_celery)
+
+    transport = ASGITransport(app=app)
+    async with (
+        AsyncClient(transport=transport, base_url="http://test") as teacher_c,
+        AsyncClient(transport=transport, base_url="http://test") as student_c,
+        AsyncClient(transport=transport, base_url="http://test") as solo_c,
+    ):
+        # Register teacher + class + student
+        r = await teacher_c.post("/api/auth/register", json={
+            "email": "km_teacher@music.com",
+            "name": "Key Coach",
+            "password": "password123",
+            "role": "teacher",
+            "teacher_code": "KEY-COACH",
+            "studio_name": "Key Policy Studio",
+        })
+        assert r.status_code == 201
+        teacher_c.headers["Authorization"] = f"Bearer {r.json()['access_token']}"
+
+        r = await teacher_c.post("/api/classes", json={"name": "Intonation Lab"})
+        assert r.status_code == 201
+        class_id = r.json()["id"]
+        class_join_code = r.json()["join_code"]
+
+        r = await student_c.post("/api/auth/register", json={
+            "email": "km_student@music.com",
+            "name": "Key Student",
+            "password": "password123",
+            "invite_code": class_join_code,
+        })
+        assert r.status_code == 201
+        student_c.headers["Authorization"] = f"Bearer {r.json()['access_token']}"
+
+        # Upload teacher reference track
+        dummy_wav = b"RIFF" + b"\x00" * 40
+        r = await teacher_c.post(
+            "/api/assignments/reference-tracks",
+            data={"title": "Ref Scale"},
+            files={"file": ("ref_c.wav", dummy_wav, "audio/wav")},
+        )
+        assert r.status_code == 201
+        ref_id = r.json()["id"]
+
+        # 1. Default assignment key_mode MUST be allow_octave (never silently allow_transposition)
+        r = await teacher_c.post("/api/assignments", json={
+            "title": "Default Policy Check",
+            "class_id": class_id,
+            "reference_track_id": ref_id,
+            "target_mode": "class",
+            "status": "published",
+        })
+        assert r.status_code == 201
+        assert r.json()["key_mode"] == "allow_octave"
+
+        # 2. Assignment with explicit exact_key
+        r = await teacher_c.post("/api/assignments", json={
+            "title": "Exact Key Piece",
+            "class_id": class_id,
+            "reference_track_id": ref_id,
+            "target_mode": "class",
+            "status": "published",
+            "key_mode": "exact_key",
+        })
+        assert r.status_code == 201
+        exact_asgn_id = r.json()["id"]
+        assert r.json()["key_mode"] == "exact_key"
+
+        # Patch test to verify updating key_mode persists cleanly
+        r = await teacher_c.patch(f"/api/assignments/{exact_asgn_id}", json={"key_mode": "exact_key"})
+        assert r.status_code == 200
+        assert r.json()["key_mode"] == "exact_key"
+
+        # Student sees key_mode on assignment detail and inherits exact_key on +5st submission
+        r = await student_c.get(f"/api/assignments/{exact_asgn_id}")
+        assert r.status_code == 200
+        assert r.json()["key_mode"] == "exact_key"
+
+        trans5_wav = b"RIFFTRANS5" + b"\x00" * 40
+        r = await student_c.post(
+            f"/api/assignments/{exact_asgn_id}/submit",
+            files={"file": ("take_trans5.wav", trans5_wav, "audio/wav")},
+        )
+        assert r.status_code == 202
+        sub_id = r.json()["id"]
+        assert r.json()["key_mode"] == "exact_key"
+
+        r = await student_c.get(f"/api/submissions/{sub_id}")
+        assert r.status_code == 200
+        detail = r.json()
+        assert detail["key_mode"] == "exact_key"
+        assert detail["comparison"]["key_mode"] == "exact_key"
+        assert detail["comparison"]["pitch_accuracy"] < 35
+        assert detail["comparison"]["detected_transposition_semitones"] == 0
+
+        # 3. Independent Soundcheck with allow_transposition + reference_file (no org/class required)
+        r = await solo_c.post("/api/auth/register", json={
+            "email": "solo_soundcheck@music.com",
+            "name": "Solo Singer",
+            "password": "password123",
+        })
+        assert r.status_code == 201
+        solo_c.headers["Authorization"] = f"Bearer {r.json()['access_token']}"
+
+        r = await solo_c.post(
+            "/api/analyze/upload",
+            data={"key_mode": "allow_transposition"},
+            files={
+                "file": ("solo_trans5.wav", trans5_wav, "audio/wav"),
+                "reference_file": ("guide_c.wav", dummy_wav, "audio/wav"),
+            },
+        )
+        assert r.status_code == 202
+        job_id = r.json()["job_id"]
+
+        r = await solo_c.get(f"/api/analyze/{job_id}/result")
+        assert r.status_code == 200
+        res_data = r.json()
+        assert res_data["key_mode"] == "allow_transposition"
+        assert res_data["reference_file_name"] == "guide_c.wav"
+        assert res_data["comparison"] is not None
+        assert res_data["comparison"]["key_mode"] == "allow_transposition"
+        assert res_data["comparison"]["detected_transposition_semitones"] == 5
+        assert res_data["comparison"]["pitch_accuracy"] >= 95
+        assert math.isfinite(res_data["comparison"]["overall_comparison_score"])
+
+

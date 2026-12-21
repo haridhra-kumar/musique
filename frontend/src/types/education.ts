@@ -1,6 +1,7 @@
 import type {
   AIAssessmentData,
   AttemptDelta,
+  KeyMode,
   MeasurementValidity,
 } from "./analysis";
 
@@ -108,6 +109,7 @@ export interface AssignmentSummary {
   effective_status: "draft" | "published" | "due_soon" | "completed" | "overdue" | "archived";
   target_mode: "class" | "selected_students";
   allow_resubmission: boolean;
+  key_mode?: KeyMode;
   targeted_count: number;
   submitted_count: number;
   pending_review_count: number;
@@ -160,6 +162,7 @@ export interface SubmissionSummary {
   tempo_accuracy_score?: number | null;
   overall_personal_score?: number | null;
   teacher_overall_feedback?: string | null;
+  key_mode?: KeyMode | null;
   comments_count: number;
   ai_assessment_status?: string | null;
   ai_summary_headline?: string | null;
@@ -199,6 +202,13 @@ export interface ComparisonData {
   mean_abs_cents_diff?: number | null;
   pitch_bias: string;
   octave_offset_semitones: number;
+  detected_transposition_semitones?: number | null;
+  detected_transposition_cents?: number | null;
+  key_mode?: KeyMode | string | null;
+  is_transposed?: boolean | null;
+  reference_coverage?: number | null;
+  alignment_confidence?: number | null;
+  alignment_method?: string | null;
   reference_tempo_bpm?: number | null;
   student_tempo_bpm?: number | null;
   tempo_diff_bpm?: number | null;
@@ -240,6 +250,8 @@ export interface SubmissionDetail extends SubmissionSummary {
     mistakes: {
       timestamp: string;
       time_seconds: number;
+      start_time?: number;
+      end_time?: number;
       type: "pitch" | "rhythm" | "tempo" | "unclear";
       severity: "low" | "medium" | "high";
       description: string;

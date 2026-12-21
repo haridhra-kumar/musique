@@ -73,9 +73,21 @@ export const authApi = {
 
 // Analysis
 export const analyzeApi = {
-  upload: (file: File) => {
+  upload: (
+    file: File,
+    options?: {
+      referenceFile?: File | null;
+      keyMode?: "exact_key" | "allow_octave" | "allow_transposition";
+    }
+  ) => {
     const formData = new FormData();
     formData.append("file", file);
+    if (options?.referenceFile) {
+      formData.append("reference_file", options.referenceFile);
+    }
+    if (options?.keyMode) {
+      formData.append("key_mode", options.keyMode);
+    }
     return api.post("/analyze/upload", formData, {
       headers: { "Content-Type": "multipart/form-data" },
     });
@@ -166,6 +178,7 @@ export const assignmentsApi = {
     target_student_ids?: string[];
     status: "draft" | "published";
     allow_resubmission?: boolean;
+    key_mode?: "exact_key" | "allow_octave" | "allow_transposition";
   }) => api.post("/assignments", data),
   detail: (assignmentId: string) => api.get(`/assignments/${assignmentId}`),
   update: (assignmentId: string, data: Record<string, unknown>) =>

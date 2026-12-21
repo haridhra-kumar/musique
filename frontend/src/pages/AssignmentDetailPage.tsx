@@ -7,6 +7,7 @@ import { assignmentsApi, submissionsApi } from "../lib/api";
 import { useAuthStore } from "../stores/auth";
 import AudioRecorder from "../components/AudioRecorder";
 import ConfirmButton from "../components/ConfirmButton";
+import { KeyModeBadge } from "../components/KeyModeSelector";
 import SecureAudioPlayer from "../components/SecureAudioPlayer";
 import StatusBadge from "../components/StatusBadge";
 import { extractAudioFromVideo, isVideoFile } from "../lib/videoToAudio";
@@ -273,7 +274,8 @@ export default function AssignmentDetailPage() {
             <p className="card-title !mb-0">Teacher&apos;s Reference Recording</p>
           </div>
           {assignment.reference_track && (
-            <div className="flex items-center gap-2 text-[11px] text-text-soft">
+            <div className="flex items-center gap-2 flex-wrap text-[11px] text-text-soft">
+              {assignment.key_mode && <KeyModeBadge keyMode={assignment.key_mode} />}
               {assignment.reference_track.key_detected && (
                 <span className="h-badge">Key: {assignment.reference_track.key_detected}</span>
               )}

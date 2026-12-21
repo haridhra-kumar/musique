@@ -91,14 +91,23 @@ def _populate_analysis_from_result(session, analysis: Analysis, result: dict) ->
         ))
 
 
-def process_analysis(analysis_id: str, storage_key: str) -> dict:
+def process_analysis(
+    analysis_id: str,
+    storage_key: str,
+    reference_storage_key: str | None = None,
+    reference_file_name: str | None = None,
+    key_mode: str | None = None,
+) -> dict:
     """Core analysis execution used by both Celery and FastAPI BackgroundTasks."""
     import pipeline
     from app.services.storage import get_file_path_info
+    from pipeline.compare import compare_to_reference
 
     session = SyncSession()
     file_path = None
     is_temp = False
+    ref_file_path = None
+    ref_is_temp = False
 
     try:
         analysis = None
@@ -113,10 +122,24 @@ def process_analysis(analysis_id: str, storage_key: str) -> dict:
         if not analysis:
             raise ValueError(f"Analysis record {analysis_id} not found in database")
 
+        effective_key_mode = key_mode or analysis.key_mode or "allow_octave"
+        analysis.key_mode = effective_key_mode
+
         file_path, is_temp = asyncio.run(get_file_path_info(storage_key))
 
         logger.info("Running pipeline on %s", file_path)
         result = to_native(pipeline.analyze(file_path))
+        result["key_mode"] = effective_key_mode
+
+        if reference_storage_key:
+            ref_file_path, ref_is_temp = asyncio.run(get_file_path_info(reference_storage_key))
+            ref_result = to_native(pipeline.analyze(ref_file_path))
+            comparison = to_native(
+                compare_to_reference(ref_result, result, key_mode=effective_key_mode)
+            )
+            result["comparison"] = comparison
+            if reference_file_name:
+                result["reference_file_name"] = reference_file_name
 
         _populate_analysis_from_result(session, analysis, result)
         session.commit()
@@ -150,11 +173,12 @@ def process_analysis(analysis_id: str, storage_key: str) -> dict:
         raise
     finally:
         session.close()
-        if is_temp and file_path and os.path.exists(file_path):
-            try:
-                os.remove(file_path)
-            except Exception:
-                pass
+        for p, tmp in [(file_path, is_temp), (ref_file_path, ref_is_temp)]:
+            if tmp and p and os.path.exists(p):
+                try:
+                    os.remove(p)
+                except Exception:
+                    pass
 
 
 def process_reference_track(track_id: str, storage_key: str) -> dict:
@@ -278,7 +302,14 @@ def process_submission_analysis(submission_id: str) -> dict:
                         logger.warning("Reference track fallback analysis failed: %s", ref_err)
 
                 if ref_track.analysis_status == "completed" and ref_track.analysis_json:
-                    comparison = to_native(compare_to_reference(ref_track.analysis_json, stu_result))
+                    assignment_key_mode = assignment.key_mode or "allow_octave"
+                    comparison = to_native(
+                        compare_to_reference(
+                            ref_track.analysis_json,
+                            stu_result,
+                            key_mode=assignment_key_mode,
+                        )
+                    )
                     sub.comparison_json = comparison
                     sub.overall_comparison_score = comparison["overall_comparison_score"]
                     sub.pitch_accuracy_score = comparison["pitch_accuracy"]
@@ -424,9 +455,22 @@ def _safe_run_ai_thread(fn, kind: str, target_id: str, *, force: bool = False) -
 
 
 @celery_app.task(name="tasks.analyze_task.run_analysis", bind=True, max_retries=2)
-def run_analysis(self, analysis_id: str, storage_key: str) -> dict:
+def run_analysis(
+    self,
+    analysis_id: str,
+    storage_key: str,
+    reference_storage_key: str | None = None,
+    reference_file_name: str | None = None,
+    key_mode: str | None = None,
+) -> dict:
     try:
-        return process_analysis(analysis_id, storage_key)
+        return process_analysis(
+            analysis_id,
+            storage_key,
+            reference_storage_key=reference_storage_key,
+            reference_file_name=reference_file_name,
+            key_mode=key_mode,
+        )
     except Exception as e:
         recoverable = isinstance(e, (ConnectionError, TimeoutError))
         try:
@@ -471,10 +515,22 @@ def run_submission_ai_assessment(submission_id: str, force: bool = False) -> dic
     return process_submission_ai_assessment(submission_id, force=force)
 
 
-def run_analysis_background(analysis_id: str, storage_key: str) -> dict:
+def run_analysis_background(
+    analysis_id: str,
+    storage_key: str,
+    reference_storage_key: str | None = None,
+    reference_file_name: str | None = None,
+    key_mode: str | None = None,
+) -> dict:
     """Direct execution for FastAPI BackgroundTasks when Celery is not available."""
     try:
-        return process_analysis(analysis_id, storage_key)
+        return process_analysis(
+            analysis_id,
+            storage_key,
+            reference_storage_key=reference_storage_key,
+            reference_file_name=reference_file_name,
+            key_mode=key_mode,
+        )
     except Exception as e:
         logger.error("Background task analysis %s failed: %s", analysis_id, e)
         return {"status": "failed", "error": str(e)}

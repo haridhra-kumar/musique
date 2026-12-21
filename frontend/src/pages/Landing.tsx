@@ -1,12 +1,14 @@
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import type { ReactNode } from "react";
+import SoundcheckPreview from "../components/SoundcheckPreview";
 
 const rise = { hidden: { opacity: 0, y: 18 }, show: { opacity: 1, y: 0, transition: { duration: 0.5, ease: "easeOut" as const } } };
 const group = { hidden: {}, show: { transition: { staggerChildren: 0.08 } } };
 
 const NAV = [
-  { href: "#about", label: "About" },
+  { href: "#top", label: "Soundcheck" },
+  { href: "#musique", label: "Explore" },
   { href: "#how", label: "How It Works" },
   { href: "#features", label: "Features" },
   { href: "#students", label: "For Students" },
@@ -50,11 +52,11 @@ function PitchArt() {
 function Bars() {
   const h = [30, 55, 42, 70, 48, 82, 60, 90, 66, 76, 40, 58, 72, 50];
   return (
-    <div className="flex items-end gap-1.5 h-20">
+    <div className="w-full flex items-end gap-1 h-12">
       {h.map((v, i) => (
         <motion.span key={i} className="flex-1 rounded-full bg-ink" style={{ opacity: 0.25 + (i % 4) * 0.2 }}
           initial={{ height: 4 }} whileInView={{ height: `${v}%` }} viewport={{ once: true }}
-          transition={{ duration: 0.8, delay: i * 0.04 }} />
+          transition={{ duration: 0.6, delay: i * 0.03 }} />
       ))}
     </div>
   );
@@ -79,78 +81,178 @@ export default function Landing() {
         </nav>
       </div>
 
-      {/* Hero */}
-      <section id="top" className="max-w-[1240px] mx-auto px-4 md:px-8 pt-8 md:pt-14 pb-20">
-        <div className="grid lg:grid-cols-[1.05fr_1fr] gap-10 items-center">
-          <motion.div variants={group} initial="hidden" animate="show" className="grid grid-cols-2 gap-4 order-2 lg:order-1">
-            <div className="flex flex-col gap-4">
-              <Tile className="!p-0 overflow-hidden">
-                <div className="p-5 flex items-start justify-between">
-                  <div><p className="font-display text-4xl tracking-tight">7</p><p className="text-[12px] mt-1">Scores per take</p></div>
-                  <span className="w-10 h-10 rounded-full border border-ink bg-butter grid place-items-center -rotate-45"><Arrow /></span>
-                </div>
-                <div className="h-28 border-t border-ink bg-[#F3EDE1] px-3 py-2"><PitchArt /></div>
-              </Tile>
-              <Tile className="bg-sand">
-                <div className="flex items-start justify-between">
-                  <p className="font-display text-2xl leading-tight">Pitch,<br />rhythm &amp; tempo</p>
-                  <span className="text-[10px] px-2 py-0.5 rounded-full border border-ink bg-butter">AI</span>
-                </div>
-                <p className="text-[12px] text-text-dim mt-3">Every recording is compared note-by-note against the reference.</p>
-              </Tile>
-            </div>
-            <div className="flex flex-col gap-4 pt-8">
-              <Tile className="!py-3 flex items-center justify-between">
-                <span className="flex gap-1">{[0, 1, 2, 3, 4].map((i) => <Diamond key={i} />)}</span>
-                <span className="text-[12px]">Teacher‑reviewed</span>
-              </Tile>
-              <Tile className="bg-sand">
-                <p className="text-[11px] uppercase tracking-wider mb-3">Live feedback</p>
-                <Bars />
-                <p className="font-display text-2xl mt-4">Timestamped notes</p>
-                <p className="text-[12px] text-text-dim mt-1">Teachers comment at the exact second it matters.</p>
-              </Tile>
-            </div>
-          </motion.div>
-
-          <motion.div variants={group} initial="hidden" animate="show" className="order-1 lg:order-2">
-            <motion.p variants={rise} className="section-label mb-5 flex items-center gap-2"><Diamond /> AI performance coach for musicians</motion.p>
-            <motion.h1 variants={rise} className="font-display text-[44px] md:text-[64px] leading-[1.02] tracking-[-0.04em]">
-              Hear what your teacher hears — <span className="inline-flex items-center gap-1 align-middle">
-                <span className="w-11 h-11 rounded-full bg-ember border border-ink" />
-                <span className="w-11 h-11 -ml-4 rounded-full bg-butter border border-ink" />
-              </span> every time you practise
-            </motion.h1>
-            <motion.p variants={rise} className="mt-6 text-[15px] text-text-soft max-w-[520px] leading-relaxed">
-              Record a song, and Musique scores your pitch, rhythm and tempo in seconds. Teachers set assignments, review
-              submissions and leave feedback right on the timeline — so every practice session moves you forward.
+      {/* Soundcheck Hero (Independent Vocal Practice) */}
+      <section id="top" className="max-w-[1240px] mx-auto px-4 md:px-8 pt-10 md:pt-16 pb-12 md:pb-14">
+        <div className="grid lg:grid-cols-[0.95fr_1.05fr] gap-10 lg:gap-12 items-center">
+          <motion.div variants={group} initial="hidden" animate="show">
+            <motion.p variants={rise} className="section-label mb-5 flex items-center gap-2">
+              <Diamond /> Soundcheck
             </motion.p>
+
+            <motion.h1 variants={rise} className="font-display text-[46px] md:text-[64px] leading-[1.01] tracking-[-0.04em]">
+              Every voice has{" "}
+              <span
+                aria-hidden="true"
+                className="inline-flex items-center align-middle -translate-y-[0.05em] mx-1"
+              >
+                <span className="w-8 h-8 md:w-11 md:h-11 rounded-full bg-ember border border-ink shrink-0" />
+                <span className="w-8 h-8 md:w-11 md:h-11 -ml-3 md:-ml-4 rounded-full bg-butter border border-ink shrink-0" />
+              </span>{" "}
+              room to grow.
+            </motion.h1>
+
+            <motion.p variants={rise} className="mt-5 font-display text-[19px] md:text-[23px] text-text-soft max-w-[490px] leading-snug tracking-[-0.02em]">
+              Record your voice. See how you perform. Discover what to improve.
+            </motion.p>
+
             <motion.div variants={rise} className="mt-8 flex flex-wrap items-center gap-3">
               <Link to="/register" className="inline-flex items-center gap-3 rounded-full bg-ink text-ivory pl-6 pr-5 py-3.5 text-[14px] hover:-translate-y-0.5 transition-transform">
-                Start practising <Arrow />
+                Start a Soundcheck <Arrow />
               </Link>
-              <a href="#how" className="inline-flex items-center gap-3 rounded-full border border-ink bg-sand pl-6 pr-2 py-2 text-[14px] hover:bg-butter transition-colors">
-                See how it works
-                <span className="w-8 h-8 rounded-full bg-ink text-ivory grid place-items-center">
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20" /></svg>
-                </span>
+              <a href="#musique" className="inline-flex items-center gap-3 rounded-full border border-ink bg-sand pl-6 pr-5 py-3.5 text-[14px] hover:bg-butter transition-colors">
+                Explore Musique
               </a>
             </motion.div>
-            <motion.div variants={rise} className="mt-10 grid grid-cols-2 gap-0">
-              {[
-                ["3 roles", "Students, teachers and studio admins in one place."],
-                ["< 1 min", "From recording to a full performance report."],
-              ].map(([n, t], i) => (
-                <div key={n} className={`rounded-[22px] border border-ink bg-ivory p-4 ${i === 1 ? "-ml-px" : ""}`}>
-                  <div className="flex items-center gap-2 mb-3"><Diamond /><span className="flex-1 h-px bg-ink" /></div>
-                  <p className="font-display text-3xl">{n}</p>
-                  <p className="text-[12px] text-text-dim mt-1">{t}</p>
-                </div>
-              ))}
-            </motion.div>
+          </motion.div>
+
+          <motion.div variants={rise} initial="hidden" animate="show">
+            <SoundcheckPreview />
           </motion.div>
         </div>
       </section>
+
+      {/* Guided Teacher–Student Chapter */}
+      <div className="w-full bg-sand border-t border-ink/15 py-16 md:py-24">
+        {/* Subtle Transition Prompt */}
+        <div className="max-w-[1240px] mx-auto px-4 md:px-8 pb-10 flex flex-col items-center text-center">
+          <span
+            aria-hidden="true"
+            className="inline-block w-2 h-2 rotate-45 bg-ember/70 mb-5"
+          />
+          <p className="text-[12px] uppercase tracking-[0.14em] font-semibold text-ember mb-2">
+            Want to take your practice further?
+          </p>
+          <h2 className="font-display text-3xl md:text-[42px] leading-[1.08] tracking-[-0.03em] text-ink">
+            Better practice, together.
+          </h2>
+          <p className="mt-2 text-[13px] text-text-dim">
+            Joining a class is optional — independent Soundcheck stays open anytime.
+          </p>
+        </div>
+
+        {/* Simplified Student & Teacher Cards + Compact Product Previews */}
+        <section id="musique" className="max-w-[1240px] mx-auto px-4 md:px-8 space-y-6 scroll-mt-20">
+          <div className="grid lg:grid-cols-2 gap-5">
+            {[
+              {
+                id: "students",
+                tag: "For Students",
+                title: "Practise solo or learn with a teacher.",
+                bg: "bg-ivory",
+                ctaLabel: "Join your class",
+                ctaTo: "/register",
+                ctaClass: "btn-primary !py-2.5 !px-5 !text-[13px]",
+                items: [
+                  "Practise independently with Soundcheck.",
+                  "Join assignments and receive teacher feedback.",
+                ],
+              },
+              {
+                id: "teachers",
+                tag: "For Teachers",
+                title: "Teach smarter with Soundcheck.",
+                bg: "bg-[#F6F1E6]",
+                ctaLabel: "Create a class",
+                ctaTo: "/register?role=teacher",
+                ctaClass: "btn-butter !py-2.5 !px-5 !text-[13px]",
+                items: [
+                  "Create assignments using reference tracks.",
+                  "Review performances and leave timestamped feedback.",
+                ],
+              },
+            ].map((b) => (
+              <motion.div
+                key={b.id}
+                id={b.id}
+                initial={{ opacity: 0, y: 16 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                className={`rounded-[28px] border border-ink ${b.bg} p-6 md:p-7 flex flex-col justify-between gap-5 scroll-mt-24`}
+              >
+                <div>
+                  <span className="text-[11px] font-medium px-3 py-1 rounded-full border border-ink bg-butter text-ink inline-block">
+                    {b.tag}
+                  </span>
+                  <h3 className="font-display text-2xl md:text-[28px] mt-4 mb-4 leading-tight">{b.title}</h3>
+                  <ul className="space-y-2.5">
+                    {b.items.map((it) => (
+                      <li key={it} className="flex items-center gap-3 text-[13.5px] text-text-secondary border-b border-ink/12 pb-2.5 last:border-0 last:pb-0">
+                        <Diamond />
+                        <span>{it}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="pt-1">
+                  <Link to={b.ctaTo} className={`inline-flex items-center gap-2 ${b.ctaClass}`}>
+                    {b.ctaLabel} <Arrow />
+                  </Link>
+                </div>
+              </motion.div>
+            ))}
+          </div>
+
+          {/* Compact Soundcheck UI Previews */}
+          <div className="grid md:grid-cols-3 gap-4 items-stretch">
+            <Tile className="!p-0 overflow-hidden flex flex-col justify-between !rounded-[22px]">
+              <div className="p-4 flex items-center justify-between">
+                <div>
+                  <p className="font-display text-3xl leading-none tracking-tight">7</p>
+                  <p className="text-[12px] text-text-dim mt-1">Scores per take</p>
+                </div>
+                <span className="w-8 h-8 rounded-full border border-ink bg-butter grid place-items-center -rotate-45">
+                  <Arrow />
+                </span>
+              </div>
+              <div className="h-24 border-t border-ink bg-[#F3EDE1] px-3 py-2">
+                <PitchArt />
+              </div>
+            </Tile>
+
+            <Tile className="bg-[#F6F1E6] !p-4 flex flex-col justify-between gap-3 !rounded-[22px]">
+              <div className="space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <p className="font-display text-xl leading-snug">Pitch, rhythm &amp; tempo</p>
+                  <span className="text-[10px] px-2 py-0.5 rounded-full border border-ink bg-butter shrink-0">AI</span>
+                </div>
+                <p className="text-[12px] text-text-dim leading-relaxed">
+                  Every recording is compared note-by-note against the reference.
+                </p>
+              </div>
+              <div className="rounded-full border border-ink bg-ivory px-3.5 py-2 flex items-center justify-between">
+                <span className="flex gap-1">{[0, 1, 2, 3, 4].map((i) => <Diamond key={i} />)}</span>
+                <span className="text-[11px] font-medium text-ink">Teacher‑reviewed</span>
+              </div>
+            </Tile>
+
+            <Tile className="!p-4 flex flex-col justify-between gap-3 !rounded-[22px]">
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-[10px] uppercase tracking-wider font-semibold text-text-muted">Live feedback</p>
+                  <span className="text-[10px] font-mono text-ember">Timeline</span>
+                </div>
+                <div className="rounded-xl border border-border-soft bg-[#F3EDE1] px-3 py-2 h-16 flex items-end">
+                  <Bars />
+                </div>
+              </div>
+              <div>
+                <p className="font-display text-xl leading-snug">Timestamped notes</p>
+                <p className="text-[12px] text-text-dim mt-1">Teachers comment at the exact second it matters.</p>
+              </div>
+            </Tile>
+          </div>
+        </section>
+      </div>
 
       {/* About */}
       <section id="about" className="border-y border-ink bg-ivory">
@@ -207,27 +309,6 @@ export default function Landing() {
             ))}
           </div>
         </div>
-      </section>
-
-      {/* Students & teachers */}
-      <section className="max-w-[1240px] mx-auto px-4 md:px-8 py-20 grid lg:grid-cols-2 gap-5">
-        {[
-          { id: "students", tag: "For Students", title: "Practise with a coach in your pocket", bg: "bg-ivory",
-            items: ["See your assignments and due dates at a glance", "Record directly in the browser", "Instant scores after every take", "Teacher feedback pinned to the timeline", "Your full recording history in one place"] },
-          { id: "teachers", tag: "For Teachers", title: "Review a whole class in the time one used to take", bg: "bg-sand",
-            items: ["Create classes and invite with a code", "Set assignments with reference recordings", "A review queue of new submissions", "Leave timestamped comments and grades", "Follow every student's progress"] },
-        ].map((b) => (
-          <motion.div key={b.id} id={b.id} initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }}
-            className={`rounded-[32px] border border-ink ${b.bg} p-8 md:p-10 scroll-mt-24`}>
-            <span className="text-[11px] px-3 py-1 rounded-full border border-ink bg-butter">{b.tag}</span>
-            <h3 className="font-display text-3xl md:text-4xl mt-6 mb-6 leading-tight">{b.title}</h3>
-            <ul className="space-y-3">
-              {b.items.map((it) => (
-                <li key={it} className="flex items-center gap-3 text-[14px] border-b border-ink/15 pb-3 last:border-0"><Diamond />{it}</li>
-              ))}
-            </ul>
-          </motion.div>
-        ))}
       </section>
 
       {/* Progress */}

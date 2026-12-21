@@ -4,7 +4,9 @@ import { useDropzone } from "react-dropzone";
 import { motion, AnimatePresence } from "framer-motion";
 import { analyzeApi } from "../lib/api";
 import AudioRecorder from "../components/AudioRecorder";
+import KeyModeSelector from "../components/KeyModeSelector";
 import { isVideoFile, extractAudioFromVideo } from "../lib/videoToAudio";
+import type { KeyMode } from "../types/analysis";
 
 type UploadState = "idle" | "converting" | "uploading" | "processing" | "done" | "error";
 type Mode = "upload" | "record";
@@ -19,6 +21,8 @@ export default function Upload() {
   const [mode, setMode] = useState<Mode>("upload");
   const [state, setState] = useState<UploadState>("idle");
   const [file, setFile] = useState<File | null>(null);
+  const [refFile, setRefFile] = useState<File | null>(null);
+  const [keyMode, setKeyMode] = useState<KeyMode>("allow_octave");
   const [progress, setProgress] = useState(0);
   const [statusMessage, setStatusMessage] = useState("");
   const [error, setError] = useState("");
@@ -100,7 +104,18 @@ export default function Upload() {
 
     setState("uploading");
     try {
-      const res = await analyzeApi.upload(uploadFile);
+      let uploadRefFile = refFile;
+      if (refFile && isVideoFile(refFile)) {
+        try {
+          uploadRefFile = await extractAudioFromVideo(refFile);
+        } catch {
+          uploadRefFile = refFile;
+        }
+      }
+      const res = await analyzeApi.upload(uploadFile, {
+        referenceFile: uploadRefFile,
+        keyMode,
+      });
       setState("processing");
       pollStatus(res.data.job_id);
     } catch (err: unknown) {
@@ -305,6 +320,49 @@ export default function Upload() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {state === "idle" && (
+        <div className="card space-y-4 mt-4">
+          <KeyModeSelector
+            value={keyMode}
+            onChange={setKeyMode}
+            label="Key Comparison Preference"
+            helper="Set how strictly Soundcheck should compare key and octave alignment (especially when comparing against a reference track)."
+            compact
+          />
+          <div className="pt-2 border-t border-border-soft space-y-2">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <label htmlFor="soundcheck-ref-input" className="input-label !mb-0">
+                Reference Track (Optional)
+              </label>
+              {refFile && (
+                <button
+                  type="button"
+                  onClick={() => setRefFile(null)}
+                  className="text-[11px] text-text-muted hover:text-error cursor-pointer"
+                >
+                  Remove reference
+                </button>
+              )}
+            </div>
+            <p className="text-[11px] text-text-dim">
+              Attach a guide recording to unlock side-by-side pitch contour, waveform, and timestamp comparison without joining a class.
+            </p>
+            <input
+              id="soundcheck-ref-input"
+              type="file"
+              accept="audio/*,video/*"
+              onChange={(e) => setRefFile(e.target.files?.[0] || null)}
+              className="input-field !py-2 !text-[12px]"
+            />
+            {refFile && (
+              <p className="text-[11px] text-[#3F7D52]">
+                Reference selected: {refFile.name}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
     </motion.div>
   );
 }
