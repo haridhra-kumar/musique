@@ -560,7 +560,6 @@ def generate_structured_ai_assessment(
         "assessment_input": context,
         "required_json_schema": _build_schema_hint(include_teacher, mode=mode),
     }
-    prompt_json = json.dumps(prompt_payload, ensure_ascii=True)
 
     errors: list[str] = []
     for provider in configured:
