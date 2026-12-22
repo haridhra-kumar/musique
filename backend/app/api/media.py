@@ -1,11 +1,9 @@
 from __future__ import annotations
 
-import mimetypes
-import os
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import Response, StreamingResponse
+from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -24,92 +22,39 @@ from ..services.education import (
     get_user_org_membership,
     is_student_targeted_for_assignment,
 )
-from ..services.storage import get_file_path_info
+from ..services.storage import (
+    StorageError,
+    StorageNotFoundError,
+    StorageRangeError,
+    extract_storage_key,
+    open_storage_stream,
+)
 
 router = APIRouter(prefix="/media", tags=["media"])
 
-EXT_MIME_MAP = {
-    ".mp3": "audio/mpeg",
-    ".wav": "audio/wav",
-    ".webm": "audio/webm",
-    ".m4a": "audio/mp4",
-    ".mp4": "audio/mp4",
-    ".ogg": "audio/ogg",
-    ".flac": "audio/flac",
-    ".aac": "audio/aac",
-}
-
-
-def _guess_mime(storage_key: str) -> str:
-    ext = os.path.splitext(storage_key)[1].lower()
-    if ext in EXT_MIME_MAP:
-        return EXT_MIME_MAP[ext]
-    guessed, _ = mimetypes.guess_type(storage_key)
-    return guessed or "application/octet-stream"
-
 
 async def _serve_storage_file(storage_key: str, request: Request):
-    file_path, is_temp = await get_file_path_info(storage_key)
-    if not os.path.isfile(file_path):
-        if is_temp and os.path.exists(file_path):
-            os.remove(file_path)
+    try:
+        stream = await open_storage_stream(storage_key, request.headers.get("range"))
+    except StorageNotFoundError:
         raise HTTPException(status_code=404, detail="Audio file not found")
+    except StorageRangeError as exc:
+        raise HTTPException(status_code=416, detail=str(exc))
+    except StorageError:
+        raise HTTPException(status_code=502, detail="Unable to retrieve audio from storage")
 
-    file_size = os.path.getsize(file_path)
-    media_type = _guess_mime(storage_key)
-    range_header = request.headers.get("range")
-
-    if range_header and range_header.startswith("bytes="):
-        try:
-            range_spec = range_header.replace("bytes=", "").strip()
-            parts = range_spec.split("-")
-            start = int(parts[0]) if parts[0] else 0
-            end = int(parts[1]) if len(parts) > 1 and parts[1] else file_size - 1
-            start = max(0, start)
-            end = min(file_size - 1, end)
-            if start > end:
-                raise HTTPException(status_code=416, detail="Requested range not satisfiable")
-            chunk_len = end - start + 1
-
-            with open(file_path, "rb") as f:
-                f.seek(start)
-                data = f.read(chunk_len)
-
-            if is_temp and os.path.exists(file_path):
-                os.remove(file_path)
-
-            return Response(
-                content=data,
-                status_code=206,
-                media_type=media_type,
-                headers={
-                    "Content-Range": f"bytes {start}-{end}/{file_size}",
-                    "Accept-Ranges": "bytes",
-                    "Content-Length": str(chunk_len),
-                },
-            )
-        except ValueError:
-            pass
-
-    def _iterfile():
-        try:
-            with open(file_path, "rb") as f:
-                while chunk := f.read(65536):
-                    yield chunk
-        finally:
-            if is_temp and os.path.exists(file_path):
-                try:
-                    os.remove(file_path)
-                except Exception:
-                    pass
+    headers = {
+        "Accept-Ranges": stream.accept_ranges,
+        "Content-Length": str(stream.content_length),
+    }
+    if stream.content_range:
+        headers["Content-Range"] = stream.content_range
 
     return StreamingResponse(
-        _iterfile(),
-        media_type=media_type,
-        headers={
-            "Accept-Ranges": "bytes",
-            "Content-Length": str(file_size),
-        },
+        stream.iter_chunks(),
+        status_code=stream.status_code,
+        media_type=stream.media_type,
+        headers=headers,
     )
 
 
@@ -228,5 +173,7 @@ async def stream_analysis_audio(
     if not allowed:
         raise HTTPException(status_code=403, detail="Not permitted to access this recording")
 
-    storage_key = analysis.file_url.rsplit("/", 1)[-1]
+    storage_key = extract_storage_key(analysis.storage_key, analysis.file_url)
+    if not storage_key:
+        raise HTTPException(status_code=404, detail="Audio file not found")
     return await _serve_storage_file(storage_key, request)

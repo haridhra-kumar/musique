@@ -50,7 +50,7 @@ from ..services.education import (
     is_teacher_for_class,
     require_org_membership,
 )
-from ..services.storage import save_upload
+from ..services.storage import delete_stored_object, delete_unreferenced_storage_keys, save_upload
 
 logger = logging.getLogger("audiocoach.api.assignments")
 router = APIRouter(prefix="/assignments", tags=["assignments"])
@@ -231,9 +231,17 @@ async def upload_reference_track(
         file_url=file_url,
         analysis_status="processing",
     )
-    db.add(track)
-    await db.commit()
-    await db.refresh(track)
+    try:
+        db.add(track)
+        await db.commit()
+        await db.refresh(track)
+    except Exception:
+        await db.rollback()
+        try:
+            await delete_stored_object(storage_key)
+        except Exception:
+            pass
+        raise
 
     dispatched = False
     try:
@@ -689,7 +697,24 @@ async def archive_or_delete_assignment(
         raise HTTPException(status_code=403, detail="Not permitted")
 
     if a.status == "draft":
+        subs = (
+            await db.execute(select(Submission).where(Submission.assignment_id == a.id))
+        ).scalars().all()
+        candidate_keys: list[str] = []
+        for s in subs:
+            if s.storage_key:
+                candidate_keys.append(s.storage_key)
+            for c in s.comments or []:
+                if c.voice_storage_key:
+                    candidate_keys.append(c.voice_storage_key)
+
         await db.delete(a)
+        await db.commit()
+        if candidate_keys:
+            try:
+                await delete_unreferenced_storage_keys(db, candidate_keys)
+            except Exception as exc:
+                logger.warning("Failed to clean up draft assignment objects: %s", exc)
     else:
         a.status = "archived"
-    await db.flush()
+        await db.flush()

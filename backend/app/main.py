@@ -40,6 +40,28 @@ async def lifespan(app: FastAPI):
                     sync_conn.execute(
                         text("ALTER TABLE analyses ADD COLUMN key_mode VARCHAR(30) NOT NULL DEFAULT 'allow_octave'")
                     )
+                if "storage_key" not in cols:
+                    sync_conn.execute(
+                        text("ALTER TABLE analyses ADD COLUMN storage_key VARCHAR(500)")
+                    )
+                rows = sync_conn.execute(
+                    text("SELECT id, file_url FROM analyses WHERE storage_key IS NULL AND file_url IS NOT NULL")
+                ).fetchall()
+                for row_id, file_url in rows:
+                    raw = (file_url or "").strip()
+                    if raw.startswith("/uploads/"):
+                        key = raw[len("/uploads/"):].lstrip("/")
+                    elif raw.startswith("r2://") and len(raw.split("/", 4)) >= 4:
+                        key = raw.split("/", 4)[3]
+                    elif "://" in raw and len(raw.split("/", 4)) >= 5:
+                        key = raw.split("/", 4)[4]
+                    else:
+                        key = raw.rsplit("/", 1)[-1]
+                    if key:
+                        sync_conn.execute(
+                            text("UPDATE analyses SET storage_key = :k WHERE id = :id"),
+                            {"k": key, "id": row_id},
+                        )
 
         await conn.run_sync(_ensure_columns)
     yield

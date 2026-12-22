@@ -4,7 +4,6 @@ teacher reference tracks, and student assignment submissions with comparison).
 """
 from __future__ import annotations
 
-import asyncio
 import logging
 import os
 import re
@@ -100,7 +99,7 @@ def process_analysis(
 ) -> dict:
     """Core analysis execution used by both Celery and FastAPI BackgroundTasks."""
     import pipeline
-    from app.services.storage import get_file_path_info
+    from app.services.storage import get_file_path_info_sync
     from pipeline.compare import compare_to_reference
 
     session = SyncSession()
@@ -125,14 +124,14 @@ def process_analysis(
         effective_key_mode = key_mode or analysis.key_mode or "allow_octave"
         analysis.key_mode = effective_key_mode
 
-        file_path, is_temp = asyncio.run(get_file_path_info(storage_key))
+        file_path, is_temp = get_file_path_info_sync(storage_key)
 
         logger.info("Running pipeline on %s", file_path)
         result = to_native(pipeline.analyze(file_path))
         result["key_mode"] = effective_key_mode
 
         if reference_storage_key:
-            ref_file_path, ref_is_temp = asyncio.run(get_file_path_info(reference_storage_key))
+            ref_file_path, ref_is_temp = get_file_path_info_sync(reference_storage_key)
             ref_result = to_native(pipeline.analyze(ref_file_path))
             comparison = to_native(
                 compare_to_reference(ref_result, result, key_mode=effective_key_mode)
@@ -184,7 +183,7 @@ def process_analysis(
 def process_reference_track(track_id: str, storage_key: str) -> dict:
     """Analyze a teacher's uploaded reference track so student submissions can compare against it."""
     import pipeline
-    from app.services.storage import get_file_path_info
+    from app.services.storage import get_file_path_info_sync
 
     session = SyncSession()
     file_path = None
@@ -203,7 +202,7 @@ def process_reference_track(track_id: str, storage_key: str) -> dict:
         if not track:
             raise ValueError(f"ReferenceTrack {track_id} not found")
 
-        file_path, is_temp = asyncio.run(get_file_path_info(storage_key))
+        file_path, is_temp = get_file_path_info_sync(storage_key)
         result = to_native(pipeline.analyze(file_path))
 
         track.analysis_status = "completed"
@@ -246,7 +245,7 @@ def process_reference_track(track_id: str, storage_key: str) -> dict:
 def process_submission_analysis(submission_id: str) -> dict:
     """Run personal analysis on student submission AND compare against assignment reference track."""
     import pipeline
-    from app.services.storage import get_file_path_info
+    from app.services.storage import get_file_path_info_sync
     from pipeline.compare import compare_to_reference
 
     session = SyncSession()
@@ -268,7 +267,7 @@ def process_submission_analysis(submission_id: str) -> dict:
         if not sub:
             raise ValueError(f"Submission {submission_id} not found")
 
-        stu_file_path, stu_is_temp = asyncio.run(get_file_path_info(sub.storage_key))
+        stu_file_path, stu_is_temp = get_file_path_info_sync(sub.storage_key)
         stu_result = to_native(pipeline.analyze(stu_file_path))
 
         if sub.analysis_id:
@@ -290,7 +289,7 @@ def process_submission_analysis(submission_id: str) -> dict:
             if ref_track:
                 if ref_track.analysis_status != "completed" or not ref_track.analysis_json:
                     try:
-                        ref_file_path, ref_is_temp = asyncio.run(get_file_path_info(ref_track.storage_key))
+                        ref_file_path, ref_is_temp = get_file_path_info_sync(ref_track.storage_key)
                         ref_result = to_native(pipeline.analyze(ref_file_path))
                         ref_track.analysis_status = "completed"
                         ref_track.analysis_error = None

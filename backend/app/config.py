@@ -20,13 +20,22 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 60 * 24  # 24 hours
 
-    # File storage (S3-compatible — works with Cloudflare R2)
-    storage_backend: str = "local"  # "local" | "s3"
+    # File storage ("local" | "r2" | "s3")
+    storage_backend: str = "local"
     upload_dir: str = "uploads"
+
+    # Cloudflare R2 (S3-compatible object storage — preferred)
+    r2_account_id: str = ""
+    r2_access_key_id: str = ""
+    r2_secret_access_key: str = ""
+    r2_bucket_name: str = "musique-audio"
+    r2_endpoint_url: str = ""
+
+    # Legacy S3-compatible aliases (backward compatibility)
     s3_endpoint_url: str = ""
     s3_access_key: str = ""
     s3_secret_key: str = ""
-    s3_bucket: str = "audiocoach-uploads"
+    s3_bucket: str = ""
     s3_region: str = "auto"
     max_file_size_mb: int = 200
 
@@ -63,8 +72,45 @@ class Settings(BaseSettings):
         return [p.strip().lower() for p in self.llm_provider_order.split(",") if p.strip()]
 
     @property
+    def is_object_storage(self) -> bool:
+        return self.storage_backend.strip().lower() in ("r2", "s3")
+
+    @property
     def is_s3_storage(self) -> bool:
-        return self.storage_backend.lower() == "s3" or bool(self.s3_access_key and self.s3_secret_key)
+        return self.is_object_storage
+
+    @property
+    def effective_storage_access_key(self) -> str:
+        return (self.r2_access_key_id or self.s3_access_key or "").strip()
+
+    @property
+    def effective_storage_secret_key(self) -> str:
+        return (self.r2_secret_access_key or self.s3_secret_key or "").strip()
+
+    @property
+    def effective_storage_bucket(self) -> str:
+        if self.storage_backend.strip().lower() == "s3" and self.s3_bucket.strip():
+            return self.s3_bucket.strip()
+        return (self.r2_bucket_name or self.s3_bucket or "musique-audio").strip()
+
+    @property
+    def effective_storage_endpoint_url(self) -> str:
+        ep = (self.r2_endpoint_url or self.s3_endpoint_url or "").strip()
+        if ep:
+            return ep.rstrip("/")
+        acct = (self.r2_account_id or "").strip()
+        if acct and (self.storage_backend.strip().lower() == "r2" or not self.s3_endpoint_url):
+            return f"https://{acct}.r2.cloudflarestorage.com"
+        return ""
+
+    @property
+    def effective_storage_region(self) -> str:
+        if self.storage_backend.strip().lower() == "r2" or self.r2_account_id or self.r2_endpoint_url:
+            return "auto"
+        region = (self.s3_region or "auto").strip()
+        if not self.effective_storage_endpoint_url and region == "auto":
+            return "us-east-1"
+        return region or "auto"
 
     def _normalize_redis_url(self, url: str) -> str:
         if not url:

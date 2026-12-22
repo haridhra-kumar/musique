@@ -29,7 +29,7 @@ from ..schemas.analysis import (
     UploadResponse,
 )
 from ..services.credits import check_can_analyze, deduct_credit
-from ..services.storage import save_upload
+from ..services.storage import delete_stored_object, save_upload
 
 logger = logging.getLogger("audiocoach.api.analysis")
 router = APIRouter(prefix="/analyze", tags=["analysis"])
@@ -70,27 +70,39 @@ async def upload_file(
 
     ref_storage_key: str | None = None
     ref_file_name: str | None = None
-    if reference_file and reference_file.filename:
-        ref_content = await reference_file.read()
-        if len(ref_content) > settings.max_file_size_mb * 1024 * 1024:
-            raise HTTPException(status_code=413, detail=f"Reference file too large (max {settings.max_file_size_mb}MB)")
-        ref_storage_key, _ = await save_upload(ref_content, reference_file.filename)
-        ref_file_name = reference_file.filename
+    storage_key: str | None = None
+    try:
+        if reference_file and reference_file.filename:
+            ref_content = await reference_file.read()
+            if len(ref_content) > settings.max_file_size_mb * 1024 * 1024:
+                raise HTTPException(status_code=413, detail=f"Reference file too large (max {settings.max_file_size_mb}MB)")
+            ref_storage_key, _ = await save_upload(ref_content, reference_file.filename)
+            ref_file_name = reference_file.filename
 
-    storage_key, file_url = await save_upload(content, file.filename)
+        storage_key, file_url = await save_upload(content, file.filename)
 
-    analysis = Analysis(
-        user_id=user.id,
-        file_url=file_url,
-        file_name=file.filename,
-        key_mode=key_mode,
-        status="processing",
-    )
-    db.add(analysis)
-    await db.flush()
+        analysis = Analysis(
+            user_id=user.id,
+            storage_key=storage_key,
+            file_url=file_url,
+            file_name=file.filename,
+            key_mode=key_mode,
+            status="processing",
+        )
+        db.add(analysis)
+        await db.flush()
 
-    await deduct_credit(db, user)
-    await db.commit()
+        await deduct_credit(db, user)
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        for key in (storage_key, ref_storage_key):
+            if key:
+                try:
+                    await delete_stored_object(key)
+                except Exception:
+                    pass
+        raise
 
     # Queue Celery task if broker available; otherwise fallback to FastAPI BackgroundTasks
     dispatched = False

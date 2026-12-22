@@ -44,7 +44,7 @@ from ..services.education import (
     is_student_targeted_for_assignment,
     require_org_membership,
 )
-from ..services.storage import save_upload
+from ..services.storage import delete_stored_object, delete_unreferenced_storage_keys, save_upload
 from .assignments import ALLOWED_EXTENSIONS, _serialize_ref_track, _serialize_submission_summary
 
 logger = logging.getLogger("audiocoach.api.submissions")
@@ -133,31 +133,40 @@ async def submit_assignment_recording(
 
     storage_key, file_url = await save_upload(content, file.filename)
 
-    # Create personal Analysis record owned by student so personal recording history is always preserved
-    analysis = Analysis(
-        user_id=user.id,
-        file_url=file_url,
-        file_name=f"{a.title} — {file.filename}",
-        status="processing",
-    )
-    db.add(analysis)
-    await db.flush()
+    try:
+        # Create personal Analysis record owned by student so personal recording history is always preserved
+        analysis = Analysis(
+            user_id=user.id,
+            storage_key=storage_key,
+            file_url=file_url,
+            file_name=f"{a.title} — {file.filename}",
+            status="processing",
+        )
+        db.add(analysis)
+        await db.flush()
 
-    next_attempt = (existing_subs[0].attempt_number + 1) if existing_subs else 1
-    submission = Submission(
-        assignment_id=a.id,
-        student_id=user.id,
-        analysis_id=analysis.id,
-        storage_key=storage_key,
-        file_url=file_url,
-        file_name=file.filename,
-        attempt_number=next_attempt,
-        status="processing",
-        review_status="pending",
-    )
-    db.add(submission)
-    await db.commit()
-    await db.refresh(submission)
+        next_attempt = (existing_subs[0].attempt_number + 1) if existing_subs else 1
+        submission = Submission(
+            assignment_id=a.id,
+            student_id=user.id,
+            analysis_id=analysis.id,
+            storage_key=storage_key,
+            file_url=file_url,
+            file_name=file.filename,
+            attempt_number=next_attempt,
+            status="processing",
+            review_status="pending",
+        )
+        db.add(submission)
+        await db.commit()
+        await db.refresh(submission)
+    except Exception:
+        await db.rollback()
+        try:
+            await delete_stored_object(storage_key)
+        except Exception:
+            pass
+        raise
 
     dispatched = False
     try:
@@ -516,20 +525,29 @@ async def add_timestamp_comment(
             raise HTTPException(status_code=413, detail="Voice feedback file too large (max 25MB)")
         voice_key, voice_url = await save_upload(content, voice_file.filename)
 
-    comment = SubmissionFeedbackComment(
-        submission_id=sub.id,
-        teacher_id=user.id,
-        start_seconds=round(start_seconds, 2),
-        end_seconds=round(end_seconds, 2),
-        comment_text=comment_text.strip(),
-        category=category,
-        voice_storage_key=voice_key,
-        voice_url=voice_url,
-    )
-    db.add(comment)
-    await db.flush()
-    await db.refresh(comment)
-    return _serialize_comment(comment)
+    try:
+        comment = SubmissionFeedbackComment(
+            submission_id=sub.id,
+            teacher_id=user.id,
+            start_seconds=round(start_seconds, 2),
+            end_seconds=round(end_seconds, 2),
+            comment_text=comment_text.strip(),
+            category=category,
+            voice_storage_key=voice_key,
+            voice_url=voice_url,
+        )
+        db.add(comment)
+        await db.flush()
+        await db.refresh(comment)
+        return _serialize_comment(comment)
+    except Exception:
+        await db.rollback()
+        if voice_key:
+            try:
+                await delete_stored_object(voice_key)
+            except Exception:
+                pass
+        raise
 
 
 @router.patch("/submissions/{submission_id}/comments/{comment_id}", response_model=FeedbackCommentOut)
@@ -600,5 +618,11 @@ async def delete_timestamp_comment(
     if comment.teacher_id != user.id and not (mem and mem.role == "org_admin"):
         raise HTTPException(status_code=403, detail="Not permitted to delete this comment")
 
+    voice_key = comment.voice_storage_key
     await db.delete(comment)
-    await db.flush()
+    await db.commit()
+    if voice_key:
+        try:
+            await delete_unreferenced_storage_keys(db, [voice_key])
+        except Exception as exc:
+            logger.warning("Failed to delete voice feedback object '%s': %s", voice_key, exc)
