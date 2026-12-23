@@ -13,6 +13,7 @@ const NAV = [
   { href: "#features", label: "Features" },
   { href: "#students", label: "For Students" },
   { href: "#teachers", label: "For Teachers" },
+  { href: "#contact", label: "Contact" },
 ];
 
 function Diamond({ className = "" }: { className?: string }) {
@@ -338,6 +339,53 @@ export default function Landing() {
           <div className="mt-8 flex flex-wrap justify-center gap-3">
             <Link to="/register" className="btn-primary !px-7 !py-3.5 !text-[14px]">Get Started</Link>
             <Link to="/login" className="btn-secondary !px-7 !py-3.5 !text-[14px]">Login</Link>
+          </div>
+        </div>
+      </section>
+
+      {/* Contact Us */}
+      <section id="contact" className="max-w-[1240px] mx-auto px-4 md:px-8 pb-20 scroll-mt-24">
+        <div className="rounded-[32px] border border-ink bg-ivory p-7 md:p-10 grid lg:grid-cols-[0.9fr_1.1fr] gap-8 items-center">
+          <div>
+            <p className="section-label mb-3 flex items-center gap-2">
+              <Diamond /> Contact Us
+            </p>
+            <h2 className="font-display text-3xl md:text-4xl leading-[1.08] tracking-[-0.03em]">
+              Questions, feedback, or studio inquiries?
+            </h2>
+            <p className="text-[14px] text-text-dim mt-3 max-w-[420px] leading-relaxed">
+              Reach out directly to the Musique team and we&apos;ll get back to you.
+            </p>
+          </div>
+
+          <div className="grid sm:grid-cols-2 gap-4">
+            {[
+              { name: "Haridhra", email: "haridhrakumar@gmail.com", initial: "H" },
+              { name: "Sanskriti", email: "sanskritisajlal@gmail.com", initial: "S" },
+            ].map((person, i) => (
+              <a
+                key={person.email}
+                href={`mailto:${person.email}`}
+                className={`group rounded-[22px] border border-ink p-5 flex flex-col justify-between gap-4 transition-all hover:-translate-y-0.5 hover:shadow-[0_12px_24px_-18px_rgba(20,20,20,0.6)] ${
+                  i === 0 ? "bg-[#F6F1E6]" : "bg-[#F3EDE1]"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <span className="w-9 h-9 rounded-full border border-ink bg-butter font-display text-sm font-semibold text-ink grid place-items-center shrink-0">
+                    {person.initial}
+                  </span>
+                  <span className="w-8 h-8 rounded-full border border-ink bg-ivory grid place-items-center -rotate-45 group-hover:bg-butter transition-colors">
+                    <Arrow />
+                  </span>
+                </div>
+                <div>
+                  <p className="font-display text-xl text-ink leading-snug">{person.name}</p>
+                  <p className="text-[13px] text-text-soft group-hover:text-ember transition-colors mt-1 break-all">
+                    {person.email}
+                  </p>
+                </div>
+              </a>
+            ))}
           </div>
         </div>
       </section>
