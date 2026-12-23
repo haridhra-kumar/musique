@@ -382,7 +382,21 @@ def test_worker_downloads_r2_to_temp_and_always_cleans_up(monkeypatch):
     assert len(seen_paths) == 1
     assert not os.path.exists(seen_paths[0])  # temp file cleaned up
 
-    # Verify temp file is also cleaned up if pipeline crashes
+    # Verify temp file is also cleaned up if pipeline crashes on an uncompleted analysis
+    analysis_id_fail = uuid.uuid4()
+    with SyncSessionLocal() as db:
+        db.add(
+            Analysis(
+                id=analysis_id_fail,
+                user_id=user_id,
+                storage_key=key,
+                file_url=f"r2://musique-audio/{key}",
+                file_name="worker-fail.wav",
+                status="processing",
+            )
+        )
+        db.commit()
+
     def fake_analyze_fail(path: str):
         seen_paths.append(path)
         assert os.path.isfile(path)
@@ -390,7 +404,7 @@ def test_worker_downloads_r2_to_temp_and_always_cleans_up(monkeypatch):
 
     monkeypatch.setattr(pipeline, "analyze", fake_analyze_fail)
     with pytest.raises(RuntimeError, match="DSP failure"):
-        analyze_task.process_analysis(str(analysis_id), key)
+        analyze_task.process_analysis(str(analysis_id_fail), key)
     assert len(seen_paths) == 2
     assert not os.path.exists(seen_paths[1])
 

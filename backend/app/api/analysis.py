@@ -30,6 +30,7 @@ from ..schemas.analysis import (
 )
 from ..services.credits import check_can_analyze, deduct_credit
 from ..services.storage import delete_stored_object, save_upload
+from ..services.task_dispatcher import TaskDispatchError, dispatch_ai_job, dispatch_analysis_job
 
 logger = logging.getLogger("audiocoach.api.analysis")
 router = APIRouter(prefix="/analyze", tags=["analysis"])
@@ -104,32 +105,23 @@ async def upload_file(
                     pass
         raise
 
-    # Queue Celery task if broker available; otherwise fallback to FastAPI BackgroundTasks
-    dispatched = False
     try:
-        from tasks.analyze_task import is_celery_broker_available, run_analysis
-
-        if is_celery_broker_available():
-            run_analysis.delay(
-                str(analysis.id),
-                storage_key,
-                reference_storage_key=ref_storage_key,
-                reference_file_name=ref_file_name,
-                key_mode=key_mode,
-            )
-            dispatched = True
-    except Exception as e:
-        logger.warning("Celery unavailable (%s), running analysis via background task", e)
-
-    if not dispatched:
-        from tasks.analyze_task import run_analysis_background
-        background_tasks.add_task(
-            run_analysis_background,
-            str(analysis.id),
-            storage_key,
-            ref_storage_key,
-            ref_file_name,
-            key_mode,
+        await dispatch_analysis_job(
+            analysis_id=str(analysis.id),
+            storage_key=storage_key,
+            reference_storage_key=ref_storage_key,
+            reference_file_name=ref_file_name,
+            key_mode=key_mode,
+            background_tasks=background_tasks,
+        )
+    except TaskDispatchError as exc:
+        logger.error("Failed to dispatch analysis %s: %s", analysis.id, exc)
+        analysis.status = "failed"
+        analysis.error_message = str(exc)[:500]
+        await db.commit()
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to start audio analysis job. Please retry shortly.",
         )
 
     return UploadResponse(job_id=analysis.id)
@@ -255,8 +247,6 @@ async def regenerate_analysis_ai_assessment(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    from tasks.analyze_task import dispatch_ai_assessment
-
     from ..services.assessment_builder import request_analysis_ai_assessment_async
 
     result = await db.execute(
@@ -268,8 +258,16 @@ async def regenerate_analysis_ai_assessment(
     if analysis.status != "completed":
         raise HTTPException(status_code=400, detail="Audio analysis must complete before generating AI insights")
 
-    _, should_dispatch = await request_analysis_ai_assessment_async(db, analysis, force=force)
+    ai_rec, should_dispatch = await request_analysis_ai_assessment_async(db, analysis, force=force)
     if should_dispatch:
-        dispatch_ai_assessment(kind="analysis", target_id=str(analysis.id), force=force)
-    await db.refresh(analysis)
+        try:
+            await dispatch_ai_job(kind="analysis", target_id=str(analysis.id), force=force)
+        except TaskDispatchError as exc:
+            logger.error("Failed to dispatch AI job for analysis %s: %s", analysis.id, exc)
+            if ai_rec is not None:
+                ai_rec.status = "failed"
+                ai_rec.error_message = str(exc)[:500]
+                await db.commit()
+                await db.refresh(ai_rec)
+    await db.refresh(analysis, ["ai_assessment"])
     return await get_result(job_id=job_id, user=user, db=db)

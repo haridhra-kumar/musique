@@ -45,6 +45,7 @@ from ..services.education import (
     require_org_membership,
 )
 from ..services.storage import delete_stored_object, delete_unreferenced_storage_keys, save_upload
+from ..services.task_dispatcher import TaskDispatchError, dispatch_ai_job, dispatch_submission_job
 from .assignments import ALLOWED_EXTENSIONS, _serialize_ref_track, _serialize_submission_summary
 
 logger = logging.getLogger("audiocoach.api.submissions")
@@ -168,19 +169,22 @@ async def submit_assignment_recording(
             pass
         raise
 
-    dispatched = False
     try:
-        from tasks.analyze_task import is_celery_broker_available, run_submission_analysis
-
-        if is_celery_broker_available():
-            run_submission_analysis.delay(str(submission.id))
-            dispatched = True
-    except Exception as e:
-        logger.warning("Celery unavailable (%s), running submission analysis via BackgroundTasks", e)
-
-    if not dispatched:
-        from tasks.analyze_task import run_submission_analysis_background
-        background_tasks.add_task(run_submission_analysis_background, str(submission.id))
+        await dispatch_submission_job(
+            submission_id=str(submission.id),
+            background_tasks=background_tasks,
+        )
+    except TaskDispatchError as exc:
+        logger.error("Failed to dispatch submission %s: %s", submission.id, exc)
+        submission.status = "analysis_failed"
+        submission.error_message = str(exc)[:500]
+        analysis.status = "failed"
+        analysis.error_message = str(exc)[:500]
+        await db.commit()
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to start submission analysis job. Please retry shortly.",
+        )
 
     return _serialize_submission_summary(submission)
 
@@ -431,8 +435,6 @@ async def regenerate_submission_ai_assessment(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    from tasks.analyze_task import dispatch_ai_assessment
-
     from ..services.assessment_builder import request_submission_ai_assessment_async
 
     sub = (
@@ -447,10 +449,18 @@ async def regenerate_submission_ai_assessment(
     if sub.status not in ("analyzed", "reviewed"):
         raise HTTPException(status_code=400, detail="Audio analysis must finish before generating AI insights")
 
-    _, should_dispatch = await request_submission_ai_assessment_async(db, sub, force=force)
+    ai_rec, should_dispatch = await request_submission_ai_assessment_async(db, sub, force=force)
     if should_dispatch:
-        dispatch_ai_assessment(kind="submission", target_id=str(sub.id), force=force)
-    await db.refresh(sub)
+        try:
+            await dispatch_ai_job(kind="submission", target_id=str(sub.id), force=force)
+        except TaskDispatchError as exc:
+            logger.error("Failed to dispatch AI job for submission %s: %s", sub.id, exc)
+            if ai_rec is not None:
+                ai_rec.status = "failed"
+                ai_rec.error_message = str(exc)[:500]
+                await db.commit()
+                await db.refresh(ai_rec)
+    await db.refresh(sub, ["ai_assessment"])
     return await get_submission_detail(submission_id=submission_id, user=user, db=db)
 
 

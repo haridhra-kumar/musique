@@ -39,7 +39,14 @@ class Settings(BaseSettings):
     s3_region: str = "auto"
     max_file_size_mb: int = 200
 
-    # Celery
+    # Celery / Cloud Run Jobs Task Execution
+    # "auto" preserves Celery/BackgroundTasks locally & in V1; set "cloud_run_job" on Cloud Run
+    task_runner: str = "auto"  # "auto" | "cloud_run_job" | "celery" | "background"
+    gcp_project_id: str = ""
+    gcp_region: str = "us-central1"
+    cloud_run_job_name: str = ""
+    cloud_run_job_container_name: str = ""
+    cloud_run_job_timeout_seconds: int = 600
     celery_broker_url: str = "redis://localhost:6379/1"
     celery_result_backend: str = "redis://localhost:6379/2"
 
@@ -102,6 +109,13 @@ class Settings(BaseSettings):
         if acct and (self.storage_backend.strip().lower() == "r2" or not self.s3_endpoint_url):
             return f"https://{acct}.r2.cloudflarestorage.com"
         return ""
+
+    @property
+    def effective_task_runner(self) -> str:
+        runner = (self.task_runner or "auto").strip().lower()
+        if runner in ("cloud_run_job", "celery", "background"):
+            return runner
+        return "auto"
 
     @property
     def effective_storage_region(self) -> str:

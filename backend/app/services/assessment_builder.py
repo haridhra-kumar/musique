@@ -851,7 +851,11 @@ async def request_submission_ai_assessment_async(
         )
         await db.commit()
         refreshed = (
-            await db.execute(select(AIAssessment).where(AIAssessment.id == existing.id))
+            await db.execute(
+                select(AIAssessment)
+                .where(AIAssessment.id == existing.id)
+                .execution_options(populate_existing=True)
+            )
         ).scalar_one_or_none()
         return refreshed, bool(upd.rowcount and upd.rowcount > 0)
 
@@ -936,7 +940,11 @@ async def request_analysis_ai_assessment_async(
         )
         await db.commit()
         refreshed = (
-            await db.execute(select(AIAssessment).where(AIAssessment.id == existing.id))
+            await db.execute(
+                select(AIAssessment)
+                .where(AIAssessment.id == existing.id)
+                .execution_options(populate_existing=True)
+            )
         ).scalar_one_or_none()
         return refreshed, bool(upd.rowcount and upd.rowcount > 0)
 

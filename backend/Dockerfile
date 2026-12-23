@@ -9,6 +9,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 
 ENV PYTHONPATH=/app
+ENV PYTHONUNBUFFERED=1
 ENV PIP_TRUSTED_HOST="pypi.org files.pythonhosted.org pypi.python.org"
 
 RUN --mount=type=cache,target=/root/.cache/pip pip install setuptools wheel
@@ -23,10 +24,13 @@ RUN --mount=type=cache,target=/root/.cache/pip pip install -r requirements-audio
 
 RUN --mount=type=cache,target=/root/.cache/pip pip install -r requirements.txt
 
+# Pre-warm CREPE 'tiny' weights into the image so ephemeral Cloud Run Jobs avoid runtime downloads
+RUN python -c "import numpy as np, crepe; crepe.predict(np.zeros(16000, dtype=np.float32), 16000, model_capacity='tiny', step_size=20, verbose=0)"
+
 COPY . .
 
 RUN mkdir -p uploads
 
 EXPOSE 8000
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

@@ -19,9 +19,10 @@ PyJWT==2.10.1
 passlib[bcrypt]==1.7.4
 bcrypt==4.2.1
 
-# Task queue
+# Task queue & Cloud Run dispatch
 celery[redis]==5.4.0
 redis==5.2.1
+google-auth>=2.35.0
 
 # File handling
 aiofiles==24.1.0

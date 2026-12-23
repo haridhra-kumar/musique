@@ -51,6 +51,7 @@ from ..services.education import (
     require_org_membership,
 )
 from ..services.storage import delete_stored_object, delete_unreferenced_storage_keys, save_upload
+from ..services.task_dispatcher import TaskDispatchError, dispatch_reference_track_job
 
 logger = logging.getLogger("audiocoach.api.assignments")
 router = APIRouter(prefix="/assignments", tags=["assignments"])
@@ -243,19 +244,21 @@ async def upload_reference_track(
             pass
         raise
 
-    dispatched = False
     try:
-        from tasks.analyze_task import is_celery_broker_available, run_reference_track
-
-        if is_celery_broker_available():
-            run_reference_track.delay(str(track.id), storage_key)
-            dispatched = True
-    except Exception as e:
-        logger.warning("Celery unavailable (%s), analyzing reference track via BackgroundTasks", e)
-
-    if not dispatched:
-        from tasks.analyze_task import run_reference_track_background
-        background_tasks.add_task(run_reference_track_background, str(track.id), storage_key)
+        await dispatch_reference_track_job(
+            track_id=str(track.id),
+            storage_key=storage_key,
+            background_tasks=background_tasks,
+        )
+    except TaskDispatchError as exc:
+        logger.error("Failed to dispatch reference track %s: %s", track.id, exc)
+        track.analysis_status = "failed"
+        track.analysis_error = str(exc)[:500]
+        await db.commit()
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to start reference track analysis job. Please retry shortly.",
+        )
 
     return _serialize_ref_track(track)
 

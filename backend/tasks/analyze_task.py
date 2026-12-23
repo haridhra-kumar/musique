@@ -10,8 +10,9 @@ import re
 import time
 import uuid
 
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, delete, select
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import NullPool
 
 import pipeline.numpy_compat  # noqa: F401
 from app.config import get_settings
@@ -33,8 +34,24 @@ if sync_url.startswith("sqlite+aiosqlite://"):
 if "postgresql" in sync_url:
     sync_url = re.sub(r"([?&])ssl=([^&]+)", r"\1sslmode=\2", sync_url)
 
-sync_engine = create_engine(sync_url)
+_engine_kwargs: dict = {}
+if "postgresql" in sync_url:
+    if os.getenv("CLOUD_RUN_EXECUTION"):
+        _engine_kwargs["poolclass"] = NullPool
+    else:
+        _engine_kwargs["pool_pre_ping"] = True
+
+sync_engine = create_engine(sync_url, **_engine_kwargs)
 SyncSession = sessionmaker(bind=sync_engine)
+
+
+def dispose_sync_engine() -> None:
+    """Close open DB connections cleanly when a short-lived Cloud Run Job exits."""
+    sync_engine.dispose()
+
+
+def is_cloud_run_execution() -> bool:
+    return bool(os.getenv("CLOUD_RUN_EXECUTION")) or get_settings().effective_task_runner == "cloud_run_job"
 
 
 def to_native(obj):
@@ -59,6 +76,7 @@ def to_native(obj):
 
 def _populate_analysis_from_result(session, analysis: Analysis, result: dict) -> None:
     analysis.status = "completed"
+    analysis.error_message = None
     analysis.overall_score = result["overall_score"]
     analysis.pitch_score = result["pitch_score"]
     analysis.rhythm_score = result["rhythm_score"]
@@ -73,6 +91,8 @@ def _populate_analysis_from_result(session, analysis: Analysis, result: dict) ->
     analysis.processing_time_seconds = result.get("processing_time_seconds")
     analysis.result_json = result
 
+    # Replace timestamps idempotently so retries cannot duplicate markers
+    session.execute(delete(AnalysisTimestamp).where(AnalysisTimestamp.analysis_id == analysis.id))
     for m in result.get("mistakes", []):
         session.add(AnalysisTimestamp(
             analysis_id=analysis.id,
@@ -82,12 +102,34 @@ def _populate_analysis_from_result(session, analysis: Analysis, result: dict) ->
             description=m["description"],
         ))
 
-    if not analysis.feedback:
+    existing_fb = session.execute(
+        select(AnalysisFeedback).where(AnalysisFeedback.analysis_id == analysis.id)
+    ).scalar_one_or_none()
+    if existing_fb:
+        existing_fb.beginner_text = result.get("feedback_beginner", "")
+        existing_fb.musician_text = result.get("feedback_musician", "")
+    else:
         session.add(AnalysisFeedback(
             analysis_id=analysis.id,
             beginner_text=result.get("feedback_beginner", ""),
             musician_text=result.get("feedback_musician", ""),
         ))
+
+
+def _run_or_dispatch_analysis_ai(session, analysis_id: str, *, inline: bool) -> None:
+    try:
+        from app.services.assessment_builder import enqueue_analysis_ai_assessment_sync
+
+        _, should_dispatch = enqueue_analysis_ai_assessment_sync(session, analysis_id)
+        if not should_dispatch:
+            return
+        if inline:
+            process_analysis_ai_assessment(analysis_id, force=False)
+        else:
+            dispatch_ai_assessment(kind="analysis", target_id=analysis_id)
+    except Exception as ai_exc:
+        # AI interpretation failure must never revert deterministic DSP completion
+        logger.warning("AI interpretation step failed cleanly for analysis %s: %s", analysis_id, ai_exc)
 
 
 def process_analysis(
@@ -96,12 +138,16 @@ def process_analysis(
     reference_storage_key: str | None = None,
     reference_file_name: str | None = None,
     key_mode: str | None = None,
+    *,
+    run_ai_inline: bool | None = None,
 ) -> dict:
-    """Core analysis execution used by both Celery and FastAPI BackgroundTasks."""
+    """Core analysis execution used by Cloud Run Jobs, Celery, and BackgroundTasks."""
     import pipeline
     from app.services.storage import get_file_path_info_sync
     from pipeline.compare import compare_to_reference
 
+    parsed_id = uuid.UUID(str(analysis_id))
+    inline_ai = is_cloud_run_execution() if run_ai_inline is None else run_ai_inline
     session = SyncSession()
     file_path = None
     is_temp = False
@@ -112,7 +158,7 @@ def process_analysis(
         analysis = None
         for _ in range(5):
             analysis = session.execute(
-                select(Analysis).where(Analysis.id == uuid.UUID(analysis_id))
+                select(Analysis).where(Analysis.id == parsed_id)
             ).scalar_one_or_none()
             if analysis:
                 break
@@ -120,6 +166,11 @@ def process_analysis(
 
         if not analysis:
             raise ValueError(f"Analysis record {analysis_id} not found in database")
+
+        if analysis.status == "completed" and analysis.result_json:
+            logger.info("Analysis %s already completed; skipping duplicate DSP execution", analysis_id)
+            _run_or_dispatch_analysis_ai(session, analysis_id, inline=inline_ai)
+            return {"status": "completed", "score": analysis.overall_score, "idempotent_skip": True}
 
         effective_key_mode = key_mode or analysis.key_mode or "allow_octave"
         analysis.key_mode = effective_key_mode
@@ -143,11 +194,7 @@ def process_analysis(
         _populate_analysis_from_result(session, analysis, result)
         session.commit()
         logger.info("Analysis %s completed: score=%d", analysis_id, result["overall_score"])
-        from app.services.assessment_builder import enqueue_analysis_ai_assessment_sync
-
-        _, should_dispatch = enqueue_analysis_ai_assessment_sync(session, analysis_id)
-        if should_dispatch:
-            dispatch_ai_assessment(kind="analysis", target_id=analysis_id)
+        _run_or_dispatch_analysis_ai(session, analysis_id, inline=inline_ai)
         return {"status": "completed", "score": result["overall_score"]}
 
     except Exception as e:
@@ -185,6 +232,7 @@ def process_reference_track(track_id: str, storage_key: str) -> dict:
     import pipeline
     from app.services.storage import get_file_path_info_sync
 
+    parsed_id = uuid.UUID(str(track_id))
     session = SyncSession()
     file_path = None
     is_temp = False
@@ -193,7 +241,7 @@ def process_reference_track(track_id: str, storage_key: str) -> dict:
         track = None
         for _ in range(5):
             track = session.execute(
-                select(ReferenceTrack).where(ReferenceTrack.id == uuid.UUID(track_id))
+                select(ReferenceTrack).where(ReferenceTrack.id == parsed_id)
             ).scalar_one_or_none()
             if track:
                 break
@@ -201,6 +249,10 @@ def process_reference_track(track_id: str, storage_key: str) -> dict:
 
         if not track:
             raise ValueError(f"ReferenceTrack {track_id} not found")
+
+        if track.analysis_status == "completed" and track.analysis_json:
+            logger.info("Reference track %s already analyzed; skipping duplicate execution", track_id)
+            return {"status": "completed", "idempotent_skip": True}
 
         file_path, is_temp = get_file_path_info_sync(storage_key)
         result = to_native(pipeline.analyze(file_path))
@@ -242,12 +294,29 @@ def process_reference_track(track_id: str, storage_key: str) -> dict:
                 pass
 
 
-def process_submission_analysis(submission_id: str) -> dict:
+def _run_or_dispatch_submission_ai(session, submission_id: str, *, inline: bool) -> None:
+    try:
+        from app.services.assessment_builder import enqueue_submission_ai_assessment_sync
+
+        _, should_dispatch = enqueue_submission_ai_assessment_sync(session, submission_id)
+        if not should_dispatch:
+            return
+        if inline:
+            process_submission_ai_assessment(submission_id, force=False)
+        else:
+            dispatch_ai_assessment(kind="submission", target_id=submission_id)
+    except Exception as ai_exc:
+        logger.warning("AI interpretation step failed cleanly for submission %s: %s", submission_id, ai_exc)
+
+
+def process_submission_analysis(submission_id: str, *, run_ai_inline: bool | None = None) -> dict:
     """Run personal analysis on student submission AND compare against assignment reference track."""
     import pipeline
     from app.services.storage import get_file_path_info_sync
     from pipeline.compare import compare_to_reference
 
+    parsed_id = uuid.UUID(str(submission_id))
+    inline_ai = is_cloud_run_execution() if run_ai_inline is None else run_ai_inline
     session = SyncSession()
     stu_file_path = None
     stu_is_temp = False
@@ -258,7 +327,7 @@ def process_submission_analysis(submission_id: str) -> dict:
         sub = None
         for _ in range(5):
             sub = session.execute(
-                select(Submission).where(Submission.id == uuid.UUID(submission_id))
+                select(Submission).where(Submission.id == parsed_id)
             ).scalar_one_or_none()
             if sub:
                 break
@@ -266,6 +335,13 @@ def process_submission_analysis(submission_id: str) -> dict:
 
         if not sub:
             raise ValueError(f"Submission {submission_id} not found")
+
+        if sub.status in ("analyzed", "reviewed") and (
+            sub.comparison_json or (sub.analysis and sub.analysis.status == "completed")
+        ):
+            logger.info("Submission %s already analyzed; skipping duplicate DSP execution", submission_id)
+            _run_or_dispatch_submission_ai(session, submission_id, inline=inline_ai)
+            return {"status": sub.status, "score": sub.overall_comparison_score, "idempotent_skip": True}
 
         stu_file_path, stu_is_temp = get_file_path_info_sync(sub.storage_key)
         stu_result = to_native(pipeline.analyze(stu_file_path))
@@ -319,11 +395,7 @@ def process_submission_analysis(submission_id: str) -> dict:
         sub.error_message = None
         session.commit()
         logger.info("Submission %s analyzed successfully", submission_id)
-        from app.services.assessment_builder import enqueue_submission_ai_assessment_sync
-
-        _, should_dispatch = enqueue_submission_ai_assessment_sync(session, submission_id)
-        if should_dispatch:
-            dispatch_ai_assessment(kind="submission", target_id=submission_id)
+        _run_or_dispatch_submission_ai(session, submission_id, inline=inline_ai)
         return {"status": "analyzed", "score": sub.overall_comparison_score}
 
     except Exception as e:
@@ -417,9 +489,17 @@ def is_celery_broker_available() -> bool:
 
 def dispatch_ai_assessment(*, kind: str, target_id: str, force: bool = False) -> None:
     """Trigger LLM interpretation asynchronously without blocking audio completion."""
-    if not settings.llm_enabled:
+    cfg = get_settings()
+    if not cfg.llm_enabled:
         return
-    if is_celery_broker_available():
+
+    runner = cfg.effective_task_runner
+    if runner == "celery":
+        task = run_submission_ai_assessment if kind == "submission" else run_analysis_ai_assessment
+        task.apply_async(args=(target_id,), kwargs={"force": force}, retry=False)
+        return
+
+    if runner == "auto" and is_celery_broker_available():
         try:
             if kind == "submission":
                 run_submission_ai_assessment.apply_async(args=(target_id,), kwargs={"force": force}, retry=False)
