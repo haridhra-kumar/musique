@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import type { ReactNode } from "react";
 import SoundcheckPreview from "../components/SoundcheckPreview";
+import PricingSection from "../components/PricingSection";
 
 const rise = { hidden: { opacity: 0, y: 18 }, show: { opacity: 1, y: 0, transition: { duration: 0.5, ease: "easeOut" as const } } };
 const group = { hidden: {}, show: { transition: { staggerChildren: 0.08 } } };
@@ -13,6 +14,7 @@ const NAV = [
   { href: "#features", label: "Features" },
   { href: "#students", label: "For Students" },
   { href: "#teachers", label: "For Teachers" },
+  { href: "#pricing", label: "Pricing" },
   { href: "#contact", label: "Contact" },
 ];
 
@@ -331,6 +333,9 @@ export default function Landing() {
           </div>
         </div>
       </section>
+
+      {/* Pricing */}
+      <PricingSection />
 
       {/* CTA */}
       <section className="max-w-[1240px] mx-auto px-4 md:px-8 pb-20">
